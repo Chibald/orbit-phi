@@ -1,0 +1,42 @@
+/* "Direct op tv": covers the stage except the strip with the music at the bottom. */
+#webScreen { position: absolute; left: 0; right: 0; top: 0; bottom: 100px; z-index: 3; background: var(--bg); }
+
+#webBar { position: absolute; left: 24px; right: 24px; top: 16px; display: flex; gap: 8px; }
+#webBar .button { flex: none; padding: 0 16px; letter-spacing: .12em; }
+#webBar .button:disabled { opacity: .35; cursor: default; }
+#webBack, #webForward, #webReload { width: 48px; font-size: 20px; }
+#webBar #webBack, #webBar #webForward, #webBar #webReload { padding: 0; }
+#webAddress { flex: 1; min-width: 0; height: 48px; padding: 0 14px; border: 1px solid var(--strong); border-radius: 4px; background: var(--nav); color: var(--ink); font: 18px 'Open Sans', Arial, sans-serif; }
+#webAddress:focus-visible { outline: 2px solid var(--ink); outline-offset: -3px; }
+
+#webSharedBy { position: absolute; left: 24px; top: 72px; margin: 0; font-size: 14px; color: var(--ink); }
+#webScreen.shared #webArea { top: 100px; }
+#webArea { position: absolute; left: 24px; right: 24px; top: 80px; bottom: 0; display: flex; align-items: center; justify-content: center; background: var(--nav); }
+#webMessage { margin: 0; padding: 0 40px; font-size: 22px; text-align: center; color: var(--ink); }
+#webScreen.with-history #webArea { right: 400px; }
+
+#webHistory { position: absolute; right: 24px; top: 80px; bottom: 0; width: 360px; padding: 16px; overflow-y: auto; border-radius: 12px; background: var(--surface); }
+#webHistory h2 { font-size: 22px; margin-bottom: 8px; }
+#webSessions details { border-top: 1px solid var(--line); padding: 8px 0; }
+#webSessions summary { display: grid; grid-template-columns: 14px 44px 1fr; column-gap: 8px; cursor: pointer; line-height: 1.35; }
+#webSessions summary::before { content: '\25B8'; color: var(--ember); }
+#webSessions details[open] summary::before { content: '\25BE'; }
+#webSessions summary b { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--ink); font-size: 15px; }
+#webSessions summary small { grid-column: 3; color: var(--muted); font-size: 12px; }
+#webSessions time { color: var(--muted); font-size: 13px; }
+#webSessions ol { list-style: none; margin: 6px 0 0; padding: 0 0 0 14px; }
+#webSessions li button { display: flex; gap: 8px; width: 100%; padding: 6px 4px; border: 0; border-radius: 4px; background: none; color: var(--text); font: 14px/1.35 'Open Sans', Arial, sans-serif; text-align: left; cursor: pointer; }
+#webSessions li button:hover { background: var(--raised); }
+#webSessions li time { flex: none; width: 40px; }
+#webSessions li span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+/* The music stays in sight, small. The mouse is often over the website, so nothing fades away. */
+body.web-open #topBar { visibility: hidden; }
+body.web-open #nowPlaying { left: 24px; right: 24px; bottom: 20px; }
+body.web-open #nowPlaying .track { align-items: center; gap: 14px; margin-bottom: 10px; }
+body.web-open #cover { width: 48px; height: 48px; border-radius: 6px; }
+body.web-open .track-names h1 { font-size: 20px; }
+body.web-open #artist { font-size: 14px; }
+body.web-open #playbackStatus { display: none; }
+body.web-open #transport { opacity: 1; pointer-events: auto; }
+body.web-open #transport .button { min-height: 40px; width: 40px; }

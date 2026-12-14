@@ -1,0 +1,10 @@
+node_modules/
+*.log
+.snapshots/
+.DS_Store
+.env
+.env.*
+.dev.vars
+.wrangler/
+.claude/
+spotify-account.json

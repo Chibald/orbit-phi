@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.youtube.com; frame-src 'self' https://www.youtube.com; img-src 'self' data: https:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com">
+  <title>orbit</title>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@800&family=Open+Sans:wght@400;600;700&family=Orienta&display=swap" rel="stylesheet">
+  <link href="styles.css" rel="stylesheet">
+  <link href="web-screen.css" rel="stylesheet">
+</head>
+<body>
+<div id="stage">
+  <canvas id="visuals"></canvas>
+
+  <div id="clip" hidden><div id="player"></div></div>
+
+  <header id="topBar" hidden>
+    <button id="logo" class="logo" aria-label="Menu" aria-expanded="false"></button>
+    <div id="toolbar">
+      <div id="visualsOnlyTools" hidden>
+        <span class="chip"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="9"/></svg>alleen visuals bij dit nummer</span>
+        <button class="button secondary small" id="showClipAgain">clip weer tonen</button>
+        <label class="remember"><input type="checkbox" id="rememberVisualsOnly">ook de volgende keer</label>
+      </div>
+      <button class="button secondary small" id="fullscreen">volledig scherm</button>
+    </div>
+  </header>
+
+  <div id="clipBar" hidden>
+      <button class="round" id="thumbUp" aria-label="Deze clip klopt" title="clip klopt" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 10h4v11H2zM8 10l5-8c2 0 2.5 1.5 2 3.5L14 9h6c1.5 0 2.3 1.3 2 2.7l-1.8 7.6c-.3 1-1.2 1.7-2.2 1.7H8z"/></svg></button>
+      <button class="round" id="thumbDown" aria-label="Deze clip klopt niet" title="clip klopt niet" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 3h4v11H2zM8 14l5 8c2 0 2.5-1.5 2-3.5L14 15h6c1.5 0 2.3-1.3 2-2.7l-1.8-7.6C19.9 3.7 19 3 18 3H8z"/></svg></button>
+      <button class="round" id="nextClip" hidden><svg class="line" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14-4L4 9M4 4v5h5M4 13a8 8 0 0 0 14 4l2-2M20 20v-5h-5"/></svg>andere clip</button>
+      <span class="spacer"></span>
+      <button class="button secondary small" id="clipSize">clip groot</button>
+      <button class="button secondary small" id="visualsOnly" hidden>alleen visuals</button>
+      <button class="button small" id="backToSpotify" hidden>terug naar spotify</button>
+      <button class="button small" id="listenToClip" hidden>naar de clip</button>
+  </div>
+
+  <nav id="menu" class="panel" aria-label="Menu" hidden>
+    <button class="button" data-open="wifi">toon wifi-qr</button>
+    <button class="button secondary" data-open="join">meedoen</button>
+    <button class="button secondary" id="openWebScreen">direct op tv</button>
+    <button class="button secondary" data-open="find">zoek een nummer</button>
+    <button class="button secondary" data-open="requests">wachtlijst</button>
+    <button class="button secondary" data-open="history">vanavond</button>
+    <button class="button secondary" data-open="clips">clips</button>
+    <button class="button secondary" data-open="visualSettings">visuals</button>
+    <button class="button secondary" data-open="settings">instellingen</button>
+    <button class="button secondary" id="debugToggle">debug</button>
+  </nav>
+
+  <section id="find" class="panel" hidden>
+    <div class="sheet-head"><h2>zoeken</h2><button class="button secondary small" data-close>sluit</button></div>
+    <input id="findQuery" type="search" maxlength="100" autocomplete="off" spellcheck="false" placeholder="nummer of artiest" aria-label="Nummer of artiest">
+    <p id="findStatus" role="status"></p>
+    <ol id="findResults" class="song-list scrolls"></ol>
+  </section>
+  <section id="findSide" class="panel" hidden>
+    <h2>hierna</h2>
+    <p class="hint" id="findEmpty">Nog niets aangevraagd.</p>
+    <ol id="findNext" class="song-list"></ol>
+    <button class="button secondary" data-open="requests">hele wachtlijst</button>
+  </section>
+
+  <section id="requests" class="panel" hidden>
+    <div class="sheet-head"><h2>wachtlijst</h2><button class="button small" data-open="find">zoeken</button><button class="button secondary small" data-close>sluit</button></div>
+    <p id="requestNow"></p>
+    <h3>aangevraagd</h3>
+    <div class="scrolls">
+      <p class="hint" id="requestEmpty">Nog niets aangevraagd.</p>
+      <ol id="requestList" class="song-list"></ol>
+      <h3 id="requestLaterTitle" hidden>daarna uit spotify</h3>
+      <ol id="requestLater" class="song-list"></ol>
+    </div>
+  </section>
+
+  <section id="history" class="panel" hidden>
+    <h2>vanavond</h2>
+    <ol id="historyList"></ol>
+  </section>
+
+  <section id="clips" class="panel" hidden>
+    <h2>clips</h2>
+    <p class="hint">Duim omlaag: nooit meer bij dit nummer. Duim omhoog: voortaan eerst.</p>
+    <ol id="clipList"></ol>
+    <div class="row"><button class="button secondary" data-close>sluit</button></div>
+  </section>
+
+  <section id="visualSettings" class="panel" hidden>
+    <h2>visuals</h2>
+    <label class="checkbox"><input type="checkbox" id="auto-enabled" data-group="auto" data-key="enabled">automatisch afwisselen</label>
+    <label for="auto-seconds">minstens zo lang <output></output></label>
+    <input type="range" id="auto-seconds" data-group="auto" data-key="seconds" data-unit="s" step="5">
+    <h3>orbit visualiser</h3>
+    <label class="checkbox"><input type="checkbox" id="orbit-enabled" data-group="orbit" data-key="enabled">aan</label>
+    <label for="orbit-movement">beweging <output></output></label>
+    <input type="range" id="orbit-movement" data-group="orbit" data-key="movement" data-unit="%" step="5">
+    <label for="orbit-lasers">lasers <output></output></label>
+    <input type="range" id="orbit-lasers" data-group="orbit" data-key="lasers" data-unit="%" step="5">
+    <label for="orbit-flashes">flitsen <output></output></label>
+    <input type="range" id="orbit-flashes" data-group="orbit" data-key="flashes" data-unit="%" step="5">
+    <label class="checkbox"><input type="checkbox" id="orbit-ambilight" data-group="orbit" data-key="ambilight">kleur uit de videoclip (ambilight)</label>
+    <h3>MilkDrop (Butterchurn)</h3>
+    <label class="checkbox"><input type="checkbox" id="milkdrop-enabled" data-group="milkdrop" data-key="enabled">aan, als laag erachter</label>
+    <label class="wide" for="milkdrop-preset">patroon</label>
+    <select id="milkdrop-preset" data-group="milkdrop" data-key="preset"></select>
+    <label class="checkbox"><input type="checkbox" id="milkdrop-cycle" data-group="milkdrop" data-key="cycle">patronen wisselen</label>
+    <label class="checkbox"><input type="checkbox" id="milkdrop-random" data-group="milkdrop" data-key="random">willekeurige volgorde</label>
+    <label class="checkbox"><input type="checkbox" id="milkdrop-tint" data-group="milkdrop" data-key="tint">in de kleuren van orbit</label>
+    <label for="milkdrop-strength">zichtbaarheid <output></output></label>
+    <input type="range" id="milkdrop-strength" data-group="milkdrop" data-key="strength" data-unit="%" step="5">
+    <label for="milkdrop-response">reactie op het geluid <output></output></label>
+    <input type="range" id="milkdrop-response" data-group="milkdrop" data-key="response" data-unit="%" step="5">
+    <label for="milkdrop-speed">snelheid <output></output></label>
+    <input type="range" id="milkdrop-speed" data-group="milkdrop" data-key="speed" data-unit="%" step="5">
+    <label for="milkdrop-seconds">ander patroon na <output></output></label>
+    <input type="range" id="milkdrop-seconds" data-group="milkdrop" data-key="seconds" data-unit="s" step="5">
+    <p class="hint">MilkDrop verschijnt alleen als orbit echt geluid hoort.</p>
+    <div class="row"><button class="button secondary" id="visualDefaults">standaard</button><button class="button secondary" data-close>sluit</button></div>
+  </section>
+
+  <pre id="debug" hidden></pre>
+
+  <section id="settings" class="panel" hidden>
+    <form id="form">
+      <h2>instellingen</h2>
+      <label for="ssid">naam van het wifi-netwerk</label><input id="ssid" maxlength="32">
+      <label for="password">wachtwoord</label><input id="password" type="password" maxlength="63" autocomplete="off">
+      <label for="security">beveiliging</label>
+      <select id="security"><option value="wpa">WPA/WPA2/WPA3</option><option value="open">geen wachtwoord</option></select>
+      <label class="checkbox"><input type="checkbox" id="showPassword">wachtwoord ook als tekst op tv tonen</label>
+      <label class="checkbox"><input type="checkbox" id="audioSync">clips op geluid synchroniseren</label>
+      <label for="audio">geluid voor de visuals</label>
+      <select id="audio"><option value="auto">automatisch (wat de computer afspeelt)</option><option value="mic">microfoon</option><option value="fake">nagebootst</option></select>
+      <label for="spotifyClientId">spotify client id (volgende clip alvast zoeken)</label>
+      <input id="spotifyClientId" maxlength="32" spellcheck="false" autocomplete="off">
+      <div class="row"><button class="button secondary" type="button" id="spotifyLink">koppel spotify</button><span id="spotifyLinkStatus"></span></div>
+      <div class="row"><button class="button" type="submit">bewaar</button><button class="button secondary" type="button" data-close>sluit</button></div>
+    </form>
+  </section>
+
+  <section id="wifi" hidden>
+    <img id="qr" alt="QR-code om met de wifi te verbinden">
+    <div class="intro-text">
+      <div class="wordmark">orbit<small><i>.</i>phi</small></div>
+      <h1>eerst de wifi</h1>
+      <p id="wifiText">Scan de code met je camera en verbind.</p>
+      <p id="wifiDetails"></p>
+      <div class="row"><button class="button secondary" data-open="settings">instellen</button><button class="button secondary" data-close>sluit</button></div>
+    </div>
+  </section>
+
+  <section id="join" hidden>
+    <img id="joinQr" alt="QR-code om mee te doen">
+    <div class="intro-text">
+      <div class="wordmark">orbit<small><i>.</i>phi</small></div>
+      <h1 id="joinTitle">doe mee</h1>
+      <p id="joinText"></p>
+      <p id="joinAddress"></p>
+      <div class="row"><button class="button secondary" id="joinHost">hoofdtelefoon</button><button class="button secondary" data-close>sluit</button></div>
+    </div>
+  </section>
+
+  <footer id="nowPlaying" hidden>
+    <div class="track">
+      <div id="currentSlot" class="slot">
+        <img id="cover" alt="" hidden>
+        <div class="track-names"><h1 id="title"></h1><div id="artist"></div></div>
+      </div>
+      <div id="trackControls">
+      <div id="transport">
+        <button class="button secondary small icon" id="previousTrack" aria-label="Vorige nummer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
+        <button class="button secondary small icon" id="playPause" aria-label="Pauze of afspelen"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="playPauseShape" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>
+        <button class="button secondary small icon" id="nextTrack" aria-label="Volgende nummer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 5h2v14h-2zM4 5l11 7-11 7z"/></svg></button>
+      </div>
+      <div id="playbackStatus" role="status"></div>
+      </div>
+    </div>
+    <div id="nextSlot">
+      <div class="soon-label">straks · <span id="soonSeconds"></span> s</div>
+      <div class="slot">
+        <img id="nextCover" alt="" hidden>
+        <div class="track-names"><div id="nextTitle"></div><div id="nextArtist"></div></div>
+      </div>
+      <div class="progress-track"></div>
+    </div>
+    <div id="timeline" role="slider" tabindex="0" aria-label="Positie in het nummer"><div class="progress-track"><div id="progress"></div></div></div>
+  </footer>
+
+  <section id="start">
+    <div class="intro-text">
+      <div id="splashLogo" class="logo"></div>
+      <div class="wordmark large">orbit<small><i>.</i>phi</small></div>
+      <p>Zet een nummer aan in Spotify en laat het scherm de rest doen.</p>
+      <div class="row"><button class="button" id="startButton">start de avond</button><button class="button secondary" id="demoButton">demo</button></div>
+      <p id="spotifyStatus" class="hint">Spotify zoeken…</p>
+    </div>
+  </section>
+
+  <div id="toast" role="status" hidden></div>
+</div>
+<script src="clip-sync.js"></script>
+<script src="clip-score.js"></script>
+<script src="clip-order.js"></script>
+<script src="scrub-frames.js"></script>
+<script src="debug.js"></script>
+<script src="beat.js"></script>
+<script src="drum-hits.js"></script>
+<script src="visuals-gl.js"></script>
+<script src="visuals-2d.js"></script>
+<script src="visual-settings.js"></script>
+<script src="milkdrop.js"></script>
+<script src="visual-alternator.js"></script>
+<script src="visuals.js"></script>
+<script src="track-slide.js"></script>
+<script src="track-status.js"></script>
+<script src="now-playing.js"></script>
+<script src="web-screen.js"></script>
+<script src="photo-viewer.js"></script>
+<script src="audio-align.js"></script>
+<script src="audio-sync.js"></script>
+<script src="requests.js"></script>
+<script src="app.js"></script>
+<script src="party.js"></script>
+</body>
+</html>

@@ -1,0 +1,23 @@
+{
+  "name": "orbit",
+  "version": "0.1.0",
+  "description": "Visuals en clips bij wat Spotify speelt",
+  "main": "main.js",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node scripts/start.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "butterchurn": "^2.6.7",
+    "butterchurn-presets": "^2.4.7",
+    "qrcode": "^1.5.4",
+    "youtubei.js": "^18.3.0"
+  },
+  "devDependencies": {
+    "electron": "^39.8.10"
+  }
+}

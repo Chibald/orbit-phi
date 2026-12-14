@@ -1,0 +1,27 @@
+const test = require('node:test');
+const assert = require('node:assert');
+const { normalizeVisualSettings, VISUAL_DEFAULTS } = require('../renderer/visual-settings');
+
+test('nothing saved gives the defaults', () => {
+  assert.deepStrictEqual(normalizeVisualSettings(undefined), VISUAL_DEFAULTS);
+});
+
+test('keeps valid choices and limits numbers', () => {
+  const result = normalizeVisualSettings({ orbit: { movement: 999, flashes: 180 }, milkdrop: { enabled: true, strength: 1, speed: 120.4 } });
+  assert.strictEqual(result.orbit.movement, 200);
+  assert.strictEqual(result.orbit.flashes, 100);
+  assert.strictEqual(result.milkdrop.enabled, true);
+  assert.strictEqual(result.milkdrop.strength, 10);
+  assert.strictEqual(result.milkdrop.speed, 120);
+});
+
+test('ignores wrong types and unknown keys', () => {
+  const result = normalizeVisualSettings({ orbit: { movement: 'fast', lasers: NaN, extra: 1 }, milkdrop: { enabled: 'yes' }, other: {} });
+  assert.deepStrictEqual(result, VISUAL_DEFAULTS);
+});
+
+test('keeps the chosen preset name, within a limit', () => {
+  assert.strictEqual(normalizeVisualSettings({ milkdrop: { preset: 'Geiss - Thumb Drum' } }).milkdrop.preset, 'Geiss - Thumb Drum');
+  assert.strictEqual(normalizeVisualSettings({ milkdrop: { preset: 'x'.repeat(999) } }).milkdrop.preset.length, 300);
+  assert.strictEqual(normalizeVisualSettings({ milkdrop: { preset: 7 } }).milkdrop.preset, '');
+});

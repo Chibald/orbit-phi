@@ -1,0 +1,336 @@
+// Tunnels and lasers in five moods that move to the sound. This file listens and choreographs;
+// visuals-gl.js (or visuals-2d.js without WebGL) does the drawing beat.js finds the beat
+// and drum-hits.js hears the kick and the snare.
+(function () {
+  const TAU = Math.PI * 2;
+  const RADIANS = Math.PI / 180;
+  const BEAMS = 8;
+  const FFT_SIZE = 1024;
+  const SIMULATED_BIN_HZ = 48000 / FFT_SIZE;
+  const FADE_SECONDS = 1;
+  const MIN_FRAME_MS = 15; // faster screens do not need more than 60 frames a second
+  const MIN_FLASH_MS = 340; // never more than three brightness pulses a second
+  const MIN_PUNCH_MS = 160; // the punch moves things, so it may follow a fast beat
+  const MIN_SNARE_MS = 340; // the snare brightens, so it follows the same limit as a flash
+  const TRAVEL_WRAP = 960; // every pattern repeats within this distance
+  const TIME_WRAP = 200 * Math.PI; // and within this many seconds
+  const MIN_QUALITY = 0.5;
+  const EMBER = [0.918, 0.298, 0.212];
+
+  // Per mood: how fast the tunnel flies, how hard a beat pushes it, how fast it turns, and its lasers.
+  // Laser group: x, y, angle, count, degrees between them, sweep degrees, beats per sweep, light, tone (0 ember, 1 ink), width.
+  const MOODS = {
+    wave: { speed: 0.25, kick: 2, spin: 0.05, step: 0, lasers: [
+      [-20, 740, -50, 2, 20, 15, 16, 0.45, 0, 2.2], [1300, 740, -130, 2, 20, 15, 16, 0.45, 0, 2.2], [640, -40, 90, 2, 76, 24, 32, 0.2, 1, 2]] },
+    pulse: { speed: 0.4, kick: 4.5, spin: 0.1, step: 0, lasers: [
+      [640, 770, -90, 4, 33, 22, 8, 0.62, 0, 2.4], [-20, -20, 34, 2, 13, 20, 8, 0.48, 1, 1.5], [1300, -20, 146, 2, 13, 20, 8, 0.48, 1, 1.5]] },
+    spark: { speed: 0.9, kick: 5, spin: 0.22, step: 0, lasers: [
+      [-20, 740, -40, 2, 14, 32, 4, 0.65, 0, 1.3], [1300, 740, -140, 2, 14, 32, 4, 0.65, 0, 1.3],
+      [-20, -20, 36, 2, 20, 28, 6, 0.5, 1, 1], [1300, -20, 144, 2, 20, 28, 6, 0.5, 1, 1]] },
+    mist: { speed: 0.1, kick: 0.5, spin: 0.02, step: 0, lasers: [
+      [200, -60, 78, 1, 0, 16, 32, 0.24, 1, 24], [760, -60, 96, 1, 0, 22, 48, 0.26, 0, 34], [1220, -60, 108, 1, 0, 16, 40, 0.2, 1, 24]] },
+    block: { speed: 0.2, kick: 3.5, spin: 0.04, step: 3, lasers: [
+      [110, 770, -90, 2, 13, 24, 8, 0.45, 0, 7], [640, 770, -90, 2, 66, 18, 8, 0.3, 1, 4], [1170, 770, -90, 2, 13, 24, 8, 0.45, 0, 7]] }
+  };
+  const MOOD_NAMES = Object.keys(MOODS);
+  // What changes on every new bar.
+  const FAN_PATTERNS = [1, 0.35, 1.6, 0.7];
+
+  // All per-frame state is allocated once, because the screen runs for hours.
+  const states = {};
+  for (const name of MOOD_NAMES) {
+    const count = MOODS[name].lasers.reduce((sum, group) => sum + group[3], 0);
+    if (count > BEAMS) throw new Error(`too many lasers in ${name}`);
+    states[name] = {
+      weight: name === 'wave' ? 1 : 0, travel: 0, spin: 0,
+      angles: new Float32Array(BEAMS).fill(-Math.PI / 2),
+      beams: { rays: new Float32Array(BEAMS * 4), styles: new Float32Array(BEAMS * 4) }
+    };
+  }
+  const frame = { x: 300, y: 330, scale: 1, focus: 0, time: 0, travel: 0, spin: 0, warp: 0, bass: 0, mid: 0, high: 0, energy: 0, flash: 0, punch: 0, snare: 0, build: 0, shock: 10, dim: 0.55, color: [...EMBER] };
+  let clipColor = null; // from the clip, for the ambilight setting
+  const target = { x: 300, y: 330, scale: 1, focus: 0 };
+  const EASED = Object.keys(target);
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+
+  let canvas = document.getElementById('visuals');
+  let renderer = window.createGlRenderer(canvas);
+  if (!renderer) {
+    // A canvas that has had a WebGL context cannot be drawn on in 2D, so take a fresh one.
+    const fresh = canvas.cloneNode();
+    canvas.replaceWith(fresh);
+    canvas = fresh;
+    renderer = window.create2dRenderer(canvas);
+  }
+
+  let analyser, drumAnalyser, stream, context, binHz = SIMULATED_BIN_HZ;
+  let options = window.visualSettings.VISUAL_DEFAULTS.orbit;
+  let auto = window.visualSettings.VISUAL_DEFAULTS.auto;
+  const alternator = window.visualAlternator.createAlternator();
+  const SOLO_BOOST = 1.7; // on its own MilkDrop may be brighter than as a background
+  const MIX_SECONDS = 1.5;
+  let mix = 0; // automatic mode: 0 shows orbit, 1 shows MilkDrop
+  let isNewTrack = false, hasDrop = false;
+  let isClipShown = false, beside = 0; // beside: 0..1, how far the orbit visualiser has come back next to a clip
+  const samples = new Uint8Array(FFT_SIZE);
+  let hasSound = false;
+  let data = new Uint8Array(FFT_SIZE / 2);
+  const drumData = new Uint8Array(FFT_SIZE / 2);
+  let drums = window.drumHits.createDrumDetector();
+  let lastSnare = -1000, kickCount = 0, snareCount = 0;
+  let detector = window.beat.createBeatDetector();
+  let isSilent = window.beat.createSilenceWatch();
+  let mood = 'wave', isPlaying = true, isListening = false;
+  let lastTime = 0, beatClock = 0, surge = 0, lastFlash = -1000, lastPunch = -1000, flashAge = 10;
+  let power = 0; // 0 in a quiet passage, 1 when the bass is fully there
+  let pixelScale = 1, quality = 1, slowFrames = 0, frameCount = 0, lastQualityChange = 0;
+  let workMs = 0, intervalMs = 1000 / 60;
+
+  // source: 'auto' (Windows and macOS: system audio), 'mic' or 'fake'. Resolves to what is actually used.
+  async function listen(source) {
+    stream?.getTracks().forEach((track) => track.stop());
+    await context?.close();
+    analyser = drumAnalyser = stream = context = undefined;
+    drums = window.drumHits.createDrumDetector();
+    detector = window.beat.createBeatDetector();
+    isSilent = window.beat.createSilenceWatch();
+    data = new Uint8Array(FFT_SIZE / 2);
+    binHz = SIMULATED_BIN_HZ;
+    isListening = true;
+    try {
+      if (source === 'auto' && ['win32', 'darwin'].includes(window.orbit.platform)) {
+        stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+        stream.getVideoTracks().forEach((track) => track.stop()); // only the sound is used
+      } else if (source === 'mic') {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+      }
+      if (!stream?.getAudioTracks().length) return 'fake';
+      context = new AudioContext();
+      analyser = context.createAnalyser();
+      analyser.fftSize = FFT_SIZE;
+      analyser.smoothingTimeConstant = 0.5;
+      const input = context.createMediaStreamSource(stream);
+      input.connect(analyser);
+      // Drum hits are sharp, so they are heard without smoothing and without loud music hitting the ceiling.
+      drumAnalyser = context.createAnalyser();
+      drumAnalyser.fftSize = FFT_SIZE;
+      drumAnalyser.smoothingTimeConstant = 0;
+      drumAnalyser.maxDecibels = -10;
+      input.connect(drumAnalyser);
+      binHz = context.sampleRate / FFT_SIZE;
+      return source === 'mic' ? 'mic' : 'loopback';
+    } catch (error) {
+      console.warn('No audio for the visuals:', error.message);
+      return 'fake';
+    }
+  }
+
+  function choreographLasers(name, dt, isReduced) {
+    const { lasers, step } = MOODS[name];
+    const { angles, beams } = states[name];
+    const bar = Math.floor(detector.state.beatCount / 4);
+    const opening = 1 + Math.exp(-frame.shock * 2);
+    const fanScale = isReduced ? 1 : FAN_PATTERNS[bar % FAN_PATTERNS.length] * (1 - 0.8 * frame.build) * opening;
+    const direction = Math.floor(bar / 2) % 2 ? -1 : 1;
+    const loudness = (isReduced ? 0.45 : (0.4 + 0.6 * frame.energy) * (1 + 0.3 * frame.flash + 0.35 * frame.build)) * 1.3 * options.lasers / 100;
+    let index = 0;
+    for (let g = 0; g < lasers.length; g++) {
+      const group = lasers[g];
+      const count = group[3];
+      // Groups on the right move as the mirror image of those on the left.
+      const side = group[0] > 640 ? -1 : 1;
+      let swing = Math.sin((beatClock / group[6]) * TAU + (group[0] === 640 ? g * 2 : 0));
+      if (step) swing = Math.round(swing * step) / step; // heavy moods move in steps
+      for (let n = 0; n < count; n++, index++) {
+        const offset = n - (count - 1) / 2;
+        const reach = isReduced ? 1 : 0.35 + 0.65 * power; // small sweeps when it is quiet
+        const goal = (group[2] + offset * group[4] * fanScale + side * direction * group[5] * swing * reach) * RADIANS;
+        angles[index] += (goal - angles[index]) * (isReduced ? 1 : Math.min(1, dt * 16)); // snappy
+        const at = index * 4;
+        beams.rays[at] = group[0];
+        beams.rays[at + 1] = group[1];
+        beams.rays[at + 2] = Math.cos(angles[index]);
+        beams.rays[at + 3] = Math.sin(angles[index]);
+        // Every other bar one half of the fan steps back.
+        const gate = !isReduced && bar % 4 === 1 && n % 2 ? 0.35 : 1;
+        beams.styles[at] = group[7] * loudness * gate * (1 - frame.focus);
+        beams.styles[at + 1] = group[8];
+        beams.styles[at + 2] = group[9];
+      }
+    }
+  }
+
+  // Follows the sound and moves everything that the moods share.
+  function update(time, dt) {
+    const isReduced = reducedMotion.matches;
+    if (analyser) analyser.getByteFrequencyData(data);
+    hasSound = Boolean(analyser) && !isSilent(data, time, isPlaying);
+    if (!hasSound) window.beat.fillSimulation(data, time, binHz, isPlaying);
+    const sound = detector.update(data, time, binHz, isPlaying);
+    if (hasSound) drumAnalyser.getByteFrequencyData(drumData);
+    const hits = drums.update(hasSound ? drumData : data, time, binHz, isPlaying);
+    if (hits.kick) kickCount++;
+    if (hits.snare) snareCount++;
+
+    // The accent colour glides to the colour of the clip, and back to ember without one.
+    const color = (options.ambilight && isClipShown && clipColor) || EMBER;
+    for (let i = 0; i < 3; i++) frame.color[i] += (color[i] - frame.color[i]) * Math.min(1, dt * 2.5);
+    window.milkdrop.setColor(frame.color);
+    for (let i = 0; i < EASED.length; i++) frame[EASED[i]] += (target[EASED[i]] - frame[EASED[i]]) * (isReduced ? 1 : Math.min(1, dt * 5));
+    const dim = !isListening ? 0.55 : !isPlaying ? 0.7 : 1;
+    frame.dim += (dim * (1 - 0.3 * frame.focus) - frame.dim) * Math.min(1, dt * 3);
+
+    // Fast up, slow down; with reduced motion everything changes gently.
+    const up = Math.min(1, dt * (isReduced ? 1 : 30)), down = Math.min(1, dt * (isReduced ? 1 : 7));
+    frame.bass += (sound.bass - frame.bass) * (sound.bass > frame.bass ? up : down);
+    frame.mid += (sound.mid - frame.mid) * (sound.mid > frame.mid ? up : down);
+    frame.high += (sound.high - frame.high) * (sound.high > frame.high ? up : down);
+    frame.energy += (sound.energy - frame.energy) * down;
+    const wanted = Math.min(1, Math.max(0, (sound.power - 0.2) / 0.6));
+    power += (wanted - power) * Math.min(1, dt * (wanted > power ? 12 : 2.5));
+
+    if (isReduced) {
+      frame.flash = frame.punch = frame.snare = frame.build = frame.warp = surge = 0;
+      frame.shock = 10;
+      return;
+    }
+    frame.build = sound.build;
+    frame.shock = sound.isDrop && frame.focus < 0.5 ? 0 : Math.min(10, frame.shock + dt);
+    if (sound.isDrop) beatClock = 0;
+    hasDrop = sound.isDrop;
+    surge *= Math.exp(-dt * 6);
+    // The kick drum leads. A beat of the clock alone only nudges, and only while no kicks come.
+    frame.punch *= Math.exp(-dt * 7);
+    if (hits.kick && time - lastPunch >= MIN_PUNCH_MS) {
+      lastPunch = time;
+      const hit = (0.55 + 0.45 * hits.kick) * (0.35 + 0.65 * power);
+      frame.punch = Math.max(frame.punch, hit);
+      surge = Math.max(surge, power);
+    } else if (sound.isBeat && time - lastPunch > 700) {
+      frame.punch = Math.max(frame.punch, 0.25 * power);
+      surge = Math.max(surge, 0.3 * power);
+    }
+    // The snare has its own picture: a white blade across the middle and whiter lasers.
+    frame.snare *= Math.exp(-dt * 9);
+    if (hits.snare && time - lastSnare >= MIN_SNARE_MS) {
+      lastSnare = time;
+      frame.snare = (0.6 + 0.4 * hits.snare) * options.flashes / 100;
+    }
+    flashAge += dt;
+    if (sound.isBeat && time - lastFlash >= MIN_FLASH_MS) {
+      lastFlash = time;
+      flashAge = 0;
+    }
+    frame.flash = Math.min(1, flashAge / 0.06) * Math.exp(-Math.max(0, flashAge - 0.06) * 6) * options.flashes / 100 * power;
+    frame.time = (frame.time + dt) % TIME_WRAP;
+    if (!sound.isQuiet) {
+      beatClock = (beatClock + dt * sound.tempo / 60) % 960;
+      const off = sound.phase - (beatClock % 1); // pull towards the beat that is heard
+      beatClock = (beatClock + (off - Math.round(off)) * Math.min(1, dt * 4) + 960) % 960;
+    }
+  }
+
+  function moveTunnel(name, dt) {
+    const { speed, kick, spin } = MOODS[name];
+    const state = states[name];
+    const calm = 1 - 0.75 * frame.focus;
+    const drive = (1.6 * speed * (0.35 + frame.energy) * (0.3 + 0.7 * power) + kick * 2.8 * surge * (0.4 + 0.6 * frame.bass) + 1.6 * frame.build + 5 * Math.exp(-frame.shock * 2.5)) * calm;
+    const movement = options.movement / 100;
+    state.travel = (state.travel + dt * drive * movement) % TRAVEL_WRAP;
+    state.spin = (state.spin + dt * 1.6 * spin * (0.35 + 0.65 * power + 3 * frame.build) * calm * movement) % TAU;
+    frame.travel = state.travel;
+    frame.spin = state.spin;
+    frame.warp = Math.min(4, drive * movement);
+  }
+
+  function applySize() {
+    // No sharper than 720p: the picture is all soft light, and the clip needs the graphics chip too.
+    const scale = Math.min(1, pixelScale) * quality;
+    renderer.resize(Math.round(1280 * scale), Math.round(720 * scale));
+  }
+
+  // When frames keep arriving late, draw fewer pixels; try again after a few minutes.
+  function watchSpeed(time, interval) {
+    intervalMs += (Math.min(100, interval) - intervalMs) * 0.02;
+    if (interval > 21 && interval < 100) slowFrames++; // longer gaps mean the window was hidden
+    if (++frameCount < 180) return;
+    const isSlow = slowFrames > 45;
+    frameCount = slowFrames = 0;
+    if (isSlow && quality > MIN_QUALITY) quality = Math.max(MIN_QUALITY, quality - 0.15);
+    else if (!isSlow && quality < 1 && time - lastQualityChange > 180000) quality = Math.min(1, quality + 0.15);
+    else return;
+    lastQualityChange = time;
+    applySize();
+  }
+
+  function drawFrame(time) {
+    requestAnimationFrame(drawFrame);
+    const interval = time - lastTime;
+    if (interval < MIN_FRAME_MS) return;
+    const dt = Math.min(0.05, interval / 1000);
+    if (lastTime) watchSpeed(time, interval);
+    lastTime = time;
+    const started = performance.now();
+
+    update(time, dt);
+    const isReduced = reducedMotion.matches;
+    // The MilkDrop layer needs real sound, and stays away with reduced motion.
+    if (analyser) analyser.getByteTimeDomainData(samples);
+    const canUseMilkdrop = hasSound && !isReduced;
+    let orbitShare = options.enabled ? 1 : 0, milkdropShare = 1;
+    if (auto.enabled) {
+      const next = alternator.update(time, { canSwitch: canUseMilkdrop && window.milkdrop.isReady, isNewTrack, isDrop: hasDrop, minSeconds: auto.seconds });
+      const step = dt / MIX_SECONDS;
+      mix = next === 'milkdrop' ? Math.min(1, mix + step) : Math.max(0, mix - step);
+      beside = isClipShown ? Math.min(1, beside + step) : Math.max(0, beside - step);
+      // Next to a clip the orbit visualiser stays, and MilkDrop only goes behind it.
+      orbitShare = 1 - mix * (1 - beside);
+      milkdropShare = mix * (SOLO_BOOST - (SOLO_BOOST - 1) * beside);
+    }
+    isNewTrack = false;
+    window.milkdrop.update(time, canUseMilkdrop ? samples : null, frame.dim * (1 - 0.8 * frame.focus) * milkdropShare);
+    renderer.begin();
+    // The kick is scaled for drawing only: update() compares against the unscaled value.
+    const punch = frame.punch;
+    frame.punch = punch * options.movement / 100;
+    for (let i = 0; i < MOOD_NAMES.length; i++) {
+      const name = MOOD_NAMES[i];
+      const state = states[name];
+      const step = dt / FADE_SECONDS;
+      state.weight = name === mood ? Math.min(1, state.weight + step) : Math.max(0, state.weight - step);
+      if (state.weight <= 0) continue;
+      moveTunnel(name, isReduced ? 0 : dt);
+      choreographLasers(name, dt, isReduced);
+      if (orbitShare > 0) renderer.draw(name, state.weight * orbitShare, frame, state.beams);
+    }
+    frame.punch = punch;
+    workMs += (performance.now() - started - workMs) * 0.02;
+  }
+
+  window.visuals = {
+    listen,
+    // The choices of the "visuals" screen; see visual-settings.js.
+    configure(settings) {
+      options = settings.orbit;
+      auto = settings.auto;
+      window.milkdrop.configure({ ...settings.milkdrop, enabled: settings.milkdrop.enabled || auto.enabled });
+    },
+    resize(pixels) {
+      pixelScale = pixels;
+      applySize();
+    },
+    // On the QR screen the tunnel moves behind the centre of the code and everything calms down.
+    setFocus(isLarge) { Object.assign(target, isLarge ? { x: 884, y: 360, scale: 1.8, focus: 1 } : { x: 300, y: 330, scale: 1, focus: 0 }); },
+    setPlaying(value) { isPlaying = value; },
+    newTrack() { isNewTrack = true; },
+    setClipShown(value) { isClipShown = value; },
+    // [red, green, blue] as 0..1, or null when the clip has no colour to speak of.
+    setClipColor(value) { clipColor = value; },
+    // 'wave', 'pulse', 'spark', 'mist' or 'block'; anything else becomes 'wave'.
+    setMood(name) { mood = MOOD_NAMES.includes(name) ? name : 'wave'; },
+    // For measuring on the party PC, from the developer console.
+    stats: () => ({ renderer: renderer.kind, kickCount, snareCount, workMs, intervalMs, quality, tempo: detector.state.tempo, power, confidence: detector.state.confidence, mix, beside })
+  };
+  applySize();
+  requestAnimationFrame(drawFrame);
+})();
