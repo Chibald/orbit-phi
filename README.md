@@ -12,13 +12,13 @@ Een feestscherm met visuals en YouTube-clips bij wat Spotify speelt. orbit draai
 ## De map op de pc zetten
 
 1. Kopieer de map `orbit` naar de Windows-pc, bijvoorbeeld met een USB-stick of als zip-bestand.
-2. Kopieer de map `node_modules` **niet** mee. Die hoort bij de computer waarop hij gemaakt is; Windows haalt zijn eigen versie op.
+2. Kopieer de map `client/node_modules` **niet** mee. Die hoort bij de computer waarop hij gemaakt is; Windows haalt zijn eigen versie op.
 3. Een zip-bestand moet je eerst uitpakken (rechtsklik, "Alles uitpakken"). Zet de map op de pc zelf, bijvoorbeeld in Documenten.
 
 ## Starten
 
 1. Start Spotify en zet een nummer aan.
-2. Dubbelklik op `start-windows.bat`.
+2. Open de map `client` en dubbelklik op `start-windows.bat`.
 3. De eerste keer worden onderdelen gedownload. Dat kan een paar minuten duren. Doe dit dus vóór het feest.
 4. Klik op **start de avond**. Het scherm gaat op volledig scherm.
 
