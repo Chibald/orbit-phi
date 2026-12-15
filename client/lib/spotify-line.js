@@ -87,10 +87,18 @@ function createSpotifyLine({ account, skip, play, changed = () => {}, wait = del
     jump: (track) => inTurn(() => start(track)),
     // Spotify started a song; when it came from the line it is no longer waiting.
     started({ title, artist }) {
-      const at = line.findIndex((entry) => plain(entry.title) === plain(title)
-        && (plain(entry.by).includes(plain(artist)) || plain(artist).includes(plain(entry.by))));
-      if (at < 0) return;
-      line.splice(at, 1);
+      const same = (entry) => plain(entry.title) === plain(title);
+      const near = (entry) => {
+        const [mine, theirs] = [plain(entry.title), plain(title)];
+        return mine && theirs && (mine.startsWith(theirs) || theirs.startsWith(mine)); // "Song - Remastered 2011"
+      };
+      const byArtist = (entry) => plain(entry.by).includes(plain(artist)) || plain(artist).includes(plain(entry.by));
+      // The name under a track is the artist, but a guest's name for a request: the title decides then.
+      const titles = line.filter(same);
+      const close = titles.length ? titles : line.filter(near);
+      const entry = close.find(byArtist) || (close.length === 1 ? close[0] : null);
+      if (!entry) return;
+      line = line.filter((other) => other !== entry);
       publish();
     }
   };

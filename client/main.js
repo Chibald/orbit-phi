@@ -235,7 +235,8 @@ app.whenReady().then(async () => {
   // Puts the first request in Spotify's queue, when it is a Spotify track.
   registerHandler('party:handoff', () => withParty(async (server) => {
     const [item] = server.queue.list();
-    if (!item?.uri || !await lineFor(account).add(item)) return null;
+    // In Spotify's line the name under a track is its artist; the guest is in `by` of the request itself.
+    if (!item?.uri || !await lineFor(account).add({ ...item, by: item.channel || item.by })) return null;
     server.queue.remove(item.id);
     return item;
   }, null));

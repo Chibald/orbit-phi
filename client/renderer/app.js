@@ -790,6 +790,10 @@ function showInfo(state) {
   const isClear = state && (state.playing || current.hasClipAudio) && page === null && !isClipFull
     && !window.webScreen.isOpen && byId('start').hidden;
   const track = isClear ? { artist: state.artist, title: state.title } : null;
+  if (settings?.extra === 'facts' && !isClear && state) {
+    const why = !(state.playing || current.hasClipAudio) ? 'er speelt niets' : page !== null ? `het scherm "${page}" staat open` : isClipFull ? 'de clip is groot' : window.webScreen.isOpen ? 'een website staat open' : 'het startscherm staat nog aan';
+    if (window.factCard.noteOnce(`blocked:${why}`)) debugScreen.log(`weetjes: niet getoond, ${why}`);
+  }
   // Where the song is; while the clip is heard, the clip tells.
   const position = () => (current.hasClipAudio && playerReady ? player.getCurrentTime() - current.offset : window.clipSync.livePosition(current.spotify || state, performance.now()));
   window.karaoke.update(settings?.extra === 'karaoke' ? track : null, position, state?.duration);

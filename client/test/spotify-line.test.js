@@ -75,3 +75,25 @@ test('forgets a track once it has started', async () => {
   line.started({ title: 'song A', artist: 'Band' });
   assert.deepStrictEqual(line.list(), []);
 });
+
+test('forgets a request that was filed under the name of the guest', async () => {
+  const { line } = setup();
+  await line.add({ uri: 'spotify:track:a', title: 'Everlong', by: 'de tv' });
+  line.started({ title: 'Everlong', artist: 'Foo Fighters' });
+  assert.deepStrictEqual(line.list(), []);
+});
+
+test('forgets a track whose title Spotify writes a little longer', async () => {
+  const { line } = setup();
+  await line.add({ uri: 'spotify:track:a', title: 'Everlong', by: 'Foo Fighters' });
+  line.started({ title: 'Everlong - Remastered 2011', artist: 'Foo Fighters' });
+  assert.deepStrictEqual(line.list(), []);
+});
+
+test('keeps the other track when two in the line share a title', async () => {
+  const { line } = setup();
+  await line.add({ uri: 'spotify:track:a', title: 'Intro', by: 'Band One' });
+  await line.add({ uri: 'spotify:track:b', title: 'Intro', by: 'Band Two' });
+  line.started({ title: 'Intro', artist: 'Band Two' });
+  assert.deepStrictEqual(line.list().map((entry) => entry.uri), ['spotify:track:a']);
+});
