@@ -25,3 +25,19 @@ test('keeps the chosen preset name, within a limit', () => {
   assert.strictEqual(normalizeVisualSettings({ milkdrop: { preset: 'x'.repeat(999) } }).milkdrop.preset.length, 300);
   assert.strictEqual(normalizeVisualSettings({ milkdrop: { preset: 7 } }).milkdrop.preset, '');
 });
+
+test('the picture can wait for the sound, up to half a second', () => {
+  assert.strictEqual(normalizeVisualSettings({}).sound.delay, 0);
+  assert.strictEqual(normalizeVisualSettings({ sound: { delay: 120 } }).sound.delay, 120);
+  assert.strictEqual(normalizeVisualSettings({ sound: { delay: 9000 } }).sound.delay, 500);
+  assert.strictEqual(normalizeVisualSettings({ sound: { delay: -5 } }).sound.delay, 0);
+});
+
+test('the spectrum ring: style and colour must be one of the known names', () => {
+  assert.strictEqual(normalizeVisualSettings({ ring: { style: 'line', color: 'ink' } }).ring.style, 'line');
+  const result = normalizeVisualSettings({ ring: { style: 'spiral', color: 7, strength: 9999, smoothing: -4 } });
+  assert.strictEqual(result.ring.style, 'bars');
+  assert.strictEqual(result.ring.color, 'both');
+  assert.strictEqual(result.ring.strength, 400);
+  assert.strictEqual(result.ring.smoothing, 0);
+});

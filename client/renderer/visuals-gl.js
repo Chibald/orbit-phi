@@ -18,6 +18,7 @@ uniform vec4 uRays[${BEAMS}];   // origin x, origin y, direction x, direction y
 uniform vec4 uStyles[${BEAMS}]; // intensity, tone (0 ember, 1 ink), width, unused
 
 const float TAU = 6.2831853;
+uniform float uRim;      // 1 shows the rippling rim around the gate, 0 leaves the room to the spectrum ring
 uniform vec3 uEmber;     // the accent colour: ember, or the colour of the clip
 #define EMBER uEmber
 const vec3 INK = vec3(0.933, 0.918, 0.941);
@@ -118,11 +119,11 @@ void portal(float radius, float angle) {
   float ripple = sin(angle * 5.0 + t * 1.7) * 0.5 + sin(angle * 9.0 - t * 2.9) * 0.3 + sin(angle * 17.0 + t * 4.3) * 0.2;
   float rim = heart + 34.0 + 26.0 * uPunch + ripple * (5.0 + 30.0 * uSound.y);
   float distance = abs(radius - rim);
-  addInk(line(distance, 1.2 + 1.6 * uPunch) * 0.55);
-  addEmber(exp(-distance / 11.0) * (0.3 + 0.45 * uPunch));
+  addInk(line(distance, 1.2 + 1.6 * uPunch) * 0.55 * uRim);
+  addEmber(exp(-distance / 11.0) * (0.3 + 0.45 * uPunch) * uRim);
   // Thin tendrils that lick outward from the rim.
   float tendril = pow(abs(sin(angle * 7.0 + sin(radius * 0.021 - t * 1.3) * 2.2 + t * 0.4)), 40.0);
-  addInk(tendril * exp(-max(radius - rim, 0.0) / (90.0 + 160.0 * uPunch)) * step(rim, radius) * (0.16 + 0.3 * uPunch));
+  addInk(tendril * exp(-max(radius - rim, 0.0) / (90.0 + 160.0 * uPunch)) * step(rim, radius) * (0.16 + 0.3 * uPunch) * uRim);
 }
 
 // A heavy ring that every kick blasts out from the gate.
@@ -208,7 +209,7 @@ void scene(vec2 q, vec2 p, float radius, float angle) {
   addInk(exp(-across * 0.8) * 0.13 * haze(radius, 130.0));
 
   float halo = abs(wobble - 118.0 - 34.0 * uSound.x);
-  addEmber(line(halo, 1.8) * 0.75);
+  addEmber(line(halo, 1.8) * 0.75 * uRim);
   addEmber(exp(-radius / 80.0) * (0.45 + 0.35 * uSound.w));
   addInk(stars(p, 70.0, 0.4) * 0.6);
 }`,
@@ -314,7 +315,7 @@ void scene(vec2 q, vec2 p, float radius, float angle) {
 }`
   };
 
-  const NAMES = ['uSize', 'uCenter', 'uMotion', 'uSound', 'uShow', 'uRays[0]', 'uStyles[0]', 'uPunch', 'uSnare', 'uEmber'];
+  const NAMES = ['uSize', 'uCenter', 'uMotion', 'uSound', 'uShow', 'uRays[0]', 'uStyles[0]', 'uPunch', 'uSnare', 'uEmber', 'uRim'];
 
   // Returns a renderer, or null when this machine cannot do it in hardware.
   function createGlRenderer(canvas) {
@@ -390,6 +391,7 @@ void scene(vec2 q, vec2 p, float radius, float angle) {
         gl.uniform1f(uniforms[7], frame.punch);
         gl.uniform1f(uniforms[8], frame.snare);
         gl.uniform3fv(uniforms[9], frame.color);
+        gl.uniform1f(uniforms[10], frame.rim);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
       }
     };

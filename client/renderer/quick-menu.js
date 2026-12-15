@@ -9,7 +9,7 @@
   let logo;
   let options;
   let isOpen = false;
-  let drop = null; // 'join', 'info', 'more' or nothing
+  let drop = null; // 'join', 'info', 'view', 'visuals', 'more' or nothing
   let qrKind = 'join';
   let closeTimer;
   let infoTimer;
@@ -62,6 +62,10 @@
     byId('menuJoin').hidden = drop !== 'join';
     byId('menuMore').hidden = drop !== 'more';
     byId('menuInfo').hidden = drop !== 'info';
+    byId('menuView').hidden = drop !== 'view';
+    byId('menuVisuals').hidden = drop !== 'visuals';
+    byId('visualsToggle').setAttribute('aria-expanded', drop === 'visuals');
+    byId('viewToggle').setAttribute('aria-expanded', drop === 'view');
     byId('infoToggle').setAttribute('aria-expanded', drop === 'info');
     byId('joinToggle').setAttribute('aria-expanded', drop === 'join');
     byId('moreToggle').setAttribute('aria-expanded', drop === 'more');
@@ -112,8 +116,18 @@
     byId('menuQrText').textContent = text;
   }
 
-  function showState({ extra, queued }) {
+  // The switches of the visuals menu show what is on; the automatic mode decides the two layers itself.
+  function showVisuals(choices) {
+    for (const button of menu.querySelectorAll('[data-visual]')) {
+      const [group, key] = button.dataset.visual.split('.');
+      button.setAttribute('aria-pressed', Boolean(choices[group][key]));
+      button.disabled = choices.auto.enabled && (group === 'orbit' || group === 'milkdrop') && key === 'enabled';
+    }
+  }
+
+  function showState({ extra, clips, queued }) {
     for (const button of menu.querySelectorAll('[data-extra]')) button.setAttribute('aria-pressed', button.dataset.extra === extra);
+    for (const button of menu.querySelectorAll('[data-clips]')) button.setAttribute('aria-pressed', button.dataset.clips === clips);
     byId('queueCount').textContent = queued;
     byId('queueCount').hidden = !queued;
   }
@@ -131,6 +145,9 @@
     logo.addEventListener('click', () => setOpen(!isOpen));
     byId('joinToggle').addEventListener('click', () => showDrop(drop === 'join' ? null : 'join'));
     byId('infoToggle').addEventListener('click', () => showDrop(drop === 'info' ? null : 'info'));
+    byId('visualsToggle').addEventListener('click', () => showDrop(drop === 'visuals' ? null : 'visuals'));
+    for (const button of menu.querySelectorAll('[data-visual]')) button.addEventListener('click', () => options.toggleVisual(button.dataset.visual));
+    byId('viewToggle').addEventListener('click', () => showDrop(drop === 'view' ? null : 'view'));
     byId('moreToggle').addEventListener('click', () => showDrop(drop === 'more' ? null : 'more'));
     byId('menuFullscreen').addEventListener('click', () => options.api.fullscreen());
     byId('menuQrLarge').addEventListener('click', () => options.showPage(qrKind));
@@ -140,9 +157,12 @@
     for (const button of menu.querySelectorAll('[data-extra]')) {
       button.addEventListener('click', () => options.setExtra(button.dataset.extra));
     }
+    for (const button of menu.querySelectorAll('[data-clips]')) {
+      button.addEventListener('click', () => options.setClips(button.dataset.clips));
+    }
     addEventListener('pointerdown', (event) => { if (!menu.contains(event.target)) close(); });
     for (const type of ['pointermove', 'pointerdown', 'keydown']) addEventListener(type, restartTimer);
   }
 
-  window.quickMenu = { attach, close, back, showState, showJoin, toggle: () => setOpen(!isOpen), get isOpen() { return isOpen; } };
+  window.quickMenu = { attach, close, back, showState, showVisuals, showJoin, toggle: () => setOpen(!isOpen), get isOpen() { return isOpen; } };
 })();

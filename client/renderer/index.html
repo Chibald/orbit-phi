@@ -11,6 +11,7 @@
 <body>
 <div id="stage">
   <canvas id="visuals"></canvas>
+  <canvas id="ring"></canvas>
 
   <div id="clip" hidden><div id="player"></div></div>
 
@@ -21,14 +22,33 @@
       <button type="button" id="logo" class="logo" aria-label="Menu" aria-expanded="false"></button>
       <div class="menu-item" style="--delay: 220ms"><button type="button" class="menu-button" data-open="find" title="zoek een nummer (Z)"><svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>zoek</button></div>
       <span class="menu-item menu-line" style="--delay: 250ms"></span>
-      <div class="menu-item" style="--delay: 280ms">
-        <div class="switch" role="group" aria-label="Infopaneel">
-          <button type="button" data-extra="facts">weetjes</button>
-          <button type="button" data-extra="karaoke">karaoke</button>
-          <button type="button" data-extra="none">uit</button>
+      <div class="menu-anchor">
+        <div class="menu-item" style="--delay: 280ms"><button type="button" class="menu-button" id="viewToggle" aria-expanded="false" title="beeld: clip en infopaneel"><svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM10 9.500v5l4.500-2.500z"/></svg>beeld</button></div>
+        <div id="menuView" class="menu-drop" hidden>
+          <h3>naast de clip</h3>
+          <button type="button" data-extra="facts" aria-pressed="false">weetjes</button>
+          <button type="button" data-extra="karaoke" aria-pressed="false">karaoke</button>
+          <button type="button" data-extra="none" aria-pressed="false">niets</button>
+          <h3>clip</h3>
+          <button type="button" data-clips="on" aria-pressed="false">aan</button>
+          <button type="button" data-clips="song" aria-pressed="false">uit bij dit nummer</button>
+          <button type="button" data-clips="off" aria-pressed="false">uit voor alles</button>
         </div>
       </div>
       <span class="menu-item menu-line" style="--delay: 310ms"></span>
+      <div class="menu-anchor">
+        <div class="menu-item" style="--delay: 310ms"><button type="button" class="menu-button" id="visualsToggle" aria-expanded="false" title="visuals"><svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="9"/></svg>visuals</button></div>
+        <div id="menuVisuals" class="menu-drop" hidden>
+          <h3>laag</h3>
+          <button type="button" data-visual="orbit.enabled" aria-pressed="false">orbit visualiser</button>
+          <button type="button" data-visual="milkdrop.enabled" aria-pressed="false">milkdrop erachter</button>
+          <h3>wisselen en kleur</h3>
+          <button type="button" data-visual="auto.enabled" aria-pressed="false">automatisch afwisselen</button>
+          <button type="button" data-visual="orbit.ambilight" aria-pressed="false">kleur uit de clip</button>
+          <button type="button" data-open="visualSettings" class="more">fijn afstellen<i aria-hidden="true">›</i></button>
+        </div>
+      </div>
+      <span class="menu-item menu-line" style="--delay: 325ms"></span>
       <div class="menu-anchor">
         <div class="menu-item" style="--delay: 340ms"><button type="button" class="menu-button" id="joinToggle" aria-expanded="false" title="meedoen: QR-code (M)"><svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2zM18 14h2M14 18v2"/></svg>meedoen</button></div>
         <div id="menuJoin" class="menu-drop" hidden>
@@ -48,7 +68,6 @@
         <div id="menuInfo" class="menu-drop" hidden><dl id="infoList"></dl></div>
         <div id="menuMore" class="menu-drop" hidden>
           <h3>scherm</h3>
-          <button type="button" data-open="visualSettings">visuals</button>
           <button type="button" data-open="clips">clips bij dit nummer</button>
           <button type="button" id="openWebScreen">direct op tv</button>
           <button type="button" id="menuFullscreen">volledig scherm<kbd>F</kbd></button>
@@ -136,6 +155,8 @@
 
   <section id="visualSettings" class="panel" hidden>
     <h2>visuals</h2>
+    <label for="sound-delay">beeld vertragen <output></output></label>
+    <input type="range" id="sound-delay" data-group="sound" data-key="delay" data-unit=" ms" step="10">
     <label class="checkbox"><input type="checkbox" id="auto-enabled" data-group="auto" data-key="enabled">automatisch afwisselen</label>
     <label for="auto-seconds">minstens zo lang <output></output></label>
     <input type="range" id="auto-seconds" data-group="auto" data-key="seconds" data-unit="s" step="5">
@@ -148,6 +169,25 @@
     <label for="orbit-flashes">flitsen <output></output></label>
     <input type="range" id="orbit-flashes" data-group="orbit" data-key="flashes" data-unit="%" step="5">
     <label class="checkbox"><input type="checkbox" id="orbit-ambilight" data-group="orbit" data-key="ambilight">kleur uit de videoclip (ambilight)</label>
+    <h3>spectrumring</h3>
+    <label class="checkbox"><input type="checkbox" id="ring-enabled" data-group="ring" data-key="enabled">aan</label>
+    <label class="wide" for="ring-style">stijl</label>
+    <select id="ring-style" class="ring-pick" data-group="ring" data-key="style"><option value="bars">staafjes</option><option value="line">lijn</option><option value="fill">vlak</option></select>
+    <label class="wide" for="ring-color">kleur</label>
+    <select id="ring-color" class="ring-pick" data-group="ring" data-key="color"><option value="both">ember met wit</option><option value="ember">ember</option><option value="ink">wit</option></select>
+    <label class="checkbox"><input type="checkbox" id="ring-mirror" data-group="ring" data-key="mirror">links en rechts gelijk</label>
+    <label for="ring-strength">gevoeligheid <output></output></label>
+    <input type="range" id="ring-strength" data-group="ring" data-key="strength" data-unit="%" step="5">
+    <label for="ring-smoothing">vloeiendheid <output></output></label>
+    <input type="range" id="ring-smoothing" data-group="ring" data-key="smoothing" data-unit="%" step="5">
+    <label for="ring-size">grootte <output></output></label>
+    <input type="range" id="ring-size" data-group="ring" data-key="size" data-unit="%" step="5">
+    <label for="ring-thickness">dikte <output></output></label>
+    <input type="range" id="ring-thickness" data-group="ring" data-key="thickness" data-unit="%" step="5">
+    <label for="ring-glow">gloed <output></output></label>
+    <input type="range" id="ring-glow" data-group="ring" data-key="glow" data-unit="%" step="5">
+    <label for="ring-spin">draaien <output></output></label>
+    <input type="range" id="ring-spin" data-group="ring" data-key="spin" data-unit="%" step="5">
     <h3>MilkDrop (Butterchurn)</h3>
     <label class="checkbox"><input type="checkbox" id="milkdrop-enabled" data-group="milkdrop" data-key="enabled">aan, als laag erachter</label>
     <label class="wide" for="milkdrop-preset">patroon</label>
@@ -282,6 +322,7 @@
 <script src="drum-hits.js"></script>
 <script src="visuals-gl.js"></script>
 <script src="visuals-2d.js"></script>
+<script src="spectrum-ring.js"></script>
 <script src="visual-settings.js"></script>
 <script src="milkdrop.js"></script>
 <script src="visual-alternator.js"></script>

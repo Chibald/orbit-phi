@@ -180,8 +180,12 @@ function loadTrack(track, key) {
 
 // Songs the user once chose to watch without a clip are not searched for.
 async function prepareClips(track, key) {
-  const isRemembered = await api.isVisualsOnly(key);
+  const isRemembered = settings?.clips === false ? false : await api.isVisualsOnly(key);
   if (current.track !== track) return;
+  if (settings?.clips === false) { // clips are off for everything: nothing is searched
+    current.visualsOnly = true;
+    return render();
+  }
   if (!isRemembered) return searchClips(track, key);
   current.visualsOnly = true;
   byId('rememberVisualsOnly').checked = true;
@@ -203,6 +207,7 @@ function showClipAgain() {
   current.visualsOnly = false;
   if (byId('rememberVisualsOnly').checked) api.setVisualsOnly(current.key, false);
   byId('rememberVisualsOnly').checked = false;
+  if (!current.track) return render();
   if (!current.clips.length) {
     current.clipNote = 'clip zoeken…';
     searchClips(current.track, current.key).catch((error) => console.error(error));
@@ -793,7 +798,8 @@ function showInfo(state) {
 }
 
 function render() {
-  window.quickMenu.showState({ extra: settings?.extra, queued: party.items.length });
+  if (visualChoices) window.quickMenu.showVisuals(visualChoices);
+  window.quickMenu.showState({ extra: settings?.extra, clips: settings?.clips === false ? 'off' : current.visualsOnly ? 'song' : 'on', queued: party.items.length });
   if (party.item) {
     showInfo(null);
     return party.render();
@@ -814,7 +820,7 @@ function render() {
   byId('listenToClip').hidden = current.hasClipAudio || !hasClip || full;
   byId('nextClip').hidden = !hasClip || (current.clips.length < 2 && !current.fromMemory) || full;
   byId('visualsOnly').hidden = !hasClip || full;
-  byId('visualsOnlyTools').hidden = !current.visualsOnly || full;
+  byId('visualsOnlyTools').hidden = !current.visualsOnly || full || settings?.clips === false;
   // No clip in sight, no bar under it. While the clip leads the sound it stays, for the way back to Spotify.
   byId('clipBar').hidden = !state || full || !hasClip || (veiled && !current.hasClipAudio);
   byId('clipSize').hidden = false;
@@ -840,6 +846,19 @@ function render() {
 async function setExtra(extra) {
   await api.saveSettings({ ...settings, extra });
   settings = await api.settings();
+  render();
+}
+
+// Clips for this song only, for everything, or back on.
+async function setClips(mode) {
+  const isOff = mode === 'off';
+  if (isOff !== (settings?.clips === false)) {
+    await api.saveSettings({ ...settings, clips: !isOff });
+    settings = await api.settings();
+  }
+  if (mode === 'on') {
+    if (current.visualsOnly) showClipAgain();
+  } else if (!current.visualsOnly) await showOnlyVisuals();
   render();
 }
 
@@ -905,7 +924,7 @@ async function playingInfo() {
   ];
 }
 
-window.quickMenu.attach({ info: playingInfo, api, settings: () => settings, showPage, setExtra });
+window.quickMenu.attach({ info: playingInfo, api, settings: () => settings, showPage, setExtra, setClips, toggleVisual });
 document.querySelectorAll('[data-open]').forEach((button) => button.addEventListener('click', () => showPage(button.dataset.open)));
 document.querySelectorAll('[data-close]').forEach((button) => button.addEventListener('click', () => showPage(null)));
 byId('backToSpotify').addEventListener('click', () => returnToSpotify('play'));
@@ -994,7 +1013,7 @@ byId('timeline').addEventListener('pointercancel', () => { scrubbing = null; });
 byId('form').addEventListener('submit', async (event) => {
   event.preventDefault();
   const audioBefore = settings.audio;
-  await api.saveSettings({ ssid: byId('ssid').value.trim(), password: byId('password').value, security: byId('security').value, audio: byId('audio').value, showPassword: byId('showPassword').checked, audioSync: byId('audioSync').checked, extra: byId('extra').value, factsPerTrack: Number(byId('factsPerTrack').value) });
+  await api.saveSettings({ ssid: byId('ssid').value.trim(), password: byId('password').value, security: byId('security').value, audio: byId('audio').value, showPassword: byId('showPassword').checked, audioSync: byId('audioSync').checked, extra: byId('extra').value, factsPerTrack: Number(byId('factsPerTrack').value), clips: settings.clips });
   settings = await api.settings();
   if (settings.audio !== audioBefore) await window.visuals.listen(settings.audio);
   toast('bewaard');
@@ -1021,7 +1040,7 @@ byId('spotifyLink').addEventListener('click', async () => {
 let visualChoices;
 let visualSaveTimer;
 setTimeout(followClipColor, COLOR_MS);
-const visualInputs = [...document.querySelectorAll('#visualSettings input')];
+const visualInputs = [...document.querySelectorAll('#visualSettings input, #visualSettings select.ring-pick')];
 const presetSelect = byId('milkdrop-preset');
 
 // The list only exists while MilkDrop is on.
@@ -1044,6 +1063,8 @@ function showVisualSettings() {
     const { group, key, unit } = input.dataset;
     if (input.type === 'checkbox') {
       input.checked = visualChoices[group][key];
+    } else if (input.tagName === 'SELECT') {
+      input.value = visualChoices[group][key];
     } else {
       [input.min, input.max] = window.visualSettings.VISUAL_LIMITS[group][key];
       input.value = visualChoices[group][key];
@@ -1060,6 +1081,14 @@ function setVisualChoices(choices) {
   visualSaveTimer = setTimeout(() => api.saveVisualSettings(visualChoices), 300);
 }
 
+// A switch of the visuals menu in the bar.
+function toggleVisual(path) {
+  const [group, key] = path.split('.');
+  setVisualChoices({ ...visualChoices, [group]: { ...visualChoices[group], [key]: !visualChoices[group][key] } });
+  if (page === 'visualSettings') showVisualSettings();
+  render();
+}
+
 byId('visualSettings').addEventListener('input', (event) => {
   const { group, key } = event.target.dataset;
   const { type } = event.target;
@@ -1070,10 +1099,12 @@ byId('visualSettings').addEventListener('input', (event) => {
   setVisualChoices({ ...visualChoices, [group]: changed });
   if (key === 'preset') window.milkdrop.play(value);
   showVisualSettings();
+  render();
 });
 byId('visualDefaults').addEventListener('click', () => {
   setVisualChoices(window.visualSettings.VISUAL_DEFAULTS);
   showVisualSettings();
+  render();
 });
 
 let idle;

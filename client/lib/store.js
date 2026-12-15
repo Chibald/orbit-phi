@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { normalizeVisualSettings } = require('../renderer/visual-settings');
 
-const DEFAULTS = { ssid: '', password: '', security: 'wpa', showPassword: true, audio: 'auto', audioSync: true, extra: 'facts', factsPerTrack: 0 };
+const DEFAULTS = { ssid: '', password: '', security: 'wpa', showPassword: true, audio: 'auto', audioSync: true, extra: 'facts', factsPerTrack: 0, clips: true };
 
 module.exports = function createStore(folder, safeStorage) {
   const filePath = (name) => path.join(folder, name);

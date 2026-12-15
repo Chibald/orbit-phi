@@ -47,7 +47,7 @@
       beams: { rays: new Float32Array(BEAMS * 4), styles: new Float32Array(BEAMS * 4) }
     };
   }
-  const frame = { x: 300, y: 330, scale: 1, focus: 0, time: 0, travel: 0, spin: 0, warp: 0, bass: 0, mid: 0, high: 0, energy: 0, flash: 0, punch: 0, snare: 0, build: 0, shock: 10, dim: 0.55, color: [...EMBER] };
+  const frame = { x: 300, y: 330, scale: 1, focus: 0, time: 0, travel: 0, spin: 0, warp: 0, bass: 0, mid: 0, high: 0, energy: 0, flash: 0, punch: 0, snare: 0, build: 0, rim: 1, shock: 10, dim: 0.55, color: [...EMBER] };
   let clipColor = null; // from the clip, for the ambilight setting
   const target = { x: 300, y: 330, scale: 1, focus: 0 };
   const EASED = Object.keys(target);
@@ -63,6 +63,15 @@
     renderer = window.create2dRenderer(canvas);
   }
 
+  // The spectrum ring has its own canvas, so it stays sharp however few pixels the tunnels get.
+  const ringCanvas = document.getElementById('ring');
+  const ringContext = ringCanvas.getContext('2d');
+  const RING_POINTS = 96, RING_BANDS = 48;
+  const ringLevels = window.spectrumRing.createLevels(RING_BANDS);
+  const ringShape = window.spectrumRing.createLayout(RING_POINTS);
+  let ringOptions = window.visualSettings.VISUAL_DEFAULTS.ring;
+  let ringSpin = 0, ringAlpha = 0, ringScale = 1, isRingDrawn = false;
+
   let analyser, drumAnalyser, stream, context, binHz = SIMULATED_BIN_HZ;
   let options = window.visualSettings.VISUAL_DEFAULTS.orbit;
   let auto = window.visualSettings.VISUAL_DEFAULTS.auto;
@@ -74,6 +83,10 @@
   let isClipShown = false, beside = 0; // beside: 0..1, how far the orbit visualiser has come back next to a clip
   const samples = new Uint8Array(FFT_SIZE);
   let hasSound = false;
+  // The sound of the last half second, so the picture can wait for speakers that play later than the computer.
+  const DELAY_SLOTS = 48;
+  const delayLine = Array.from({ length: DELAY_SLOTS }, () => ({ time: 0, spectrum: new Uint8Array(FFT_SIZE / 2), drums: new Uint8Array(FFT_SIZE / 2), wave: new Uint8Array(FFT_SIZE) }));
+  let delayHead = 0, delayFilled = 0, delayMs = 0;
   let data = new Uint8Array(FFT_SIZE / 2);
   const drumData = new Uint8Array(FFT_SIZE / 2);
   let drums = window.drumHits.createDrumDetector();
@@ -87,7 +100,7 @@
   let workMs = 0, intervalMs = 1000 / 60;
 
   // source: 'auto' (Windows and macOS: system audio), 'mic' or 'fake'. Resolves to what is actually used.
-  async function listen(source) {
+  async function listen(source, given) {
     stream?.getTracks().forEach((track) => track.stop());
     await context?.close();
     analyser = drumAnalyser = stream = context = undefined;
@@ -97,10 +110,13 @@
     data = new Uint8Array(FFT_SIZE / 2);
     binHz = SIMULATED_BIN_HZ;
     isListening = true;
+    delayFilled = 0;
     try {
       if (source === 'auto' && ['win32', 'darwin'].includes(window.orbit.platform)) {
         stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
         stream.getVideoTracks().forEach((track) => track.stop()); // only the sound is used
+      } else if (source === 'stream') {
+        stream = given; // for measuring: a made-up sound instead of the computer's
       } else if (source === 'mic') {
         stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
       }
@@ -160,14 +176,41 @@
     }
   }
 
+  // Reads the sound of this moment, or of `delayMs` ago.
+  function hear(time) {
+    if (!analyser) return;
+    analyser.getByteFrequencyData(data);
+    drumAnalyser.getByteFrequencyData(drumData);
+    analyser.getByteTimeDomainData(samples);
+    if (!delayMs) {
+      delayFilled = 0;
+      return;
+    }
+    const slot = delayLine[delayHead];
+    slot.time = time;
+    slot.spectrum.set(data);
+    slot.drums.set(drumData);
+    slot.wave.set(samples);
+    delayHead = (delayHead + 1) % DELAY_SLOTS;
+    delayFilled = Math.min(DELAY_SLOTS, delayFilled + 1);
+    let pick = null;
+    for (let n = 1; n <= delayFilled && !pick; n++) {
+      const old = delayLine[(delayHead - n + DELAY_SLOTS) % DELAY_SLOTS];
+      if (time - old.time >= delayMs) pick = old;
+    }
+    pick ||= delayLine[(delayHead - delayFilled + DELAY_SLOTS) % DELAY_SLOTS]; // not yet that much sound: the oldest
+    data.set(pick.spectrum);
+    drumData.set(pick.drums);
+    samples.set(pick.wave);
+  }
+
   // Follows the sound and moves everything that the moods share.
   function update(time, dt) {
     const isReduced = reducedMotion.matches;
-    if (analyser) analyser.getByteFrequencyData(data);
+    hear(time);
     hasSound = Boolean(analyser) && !isSilent(data, time, isPlaying);
     if (!hasSound) window.beat.fillSimulation(data, time, binHz, isPlaying);
     const sound = detector.update(data, time, binHz, isPlaying);
-    if (hasSound) drumAnalyser.getByteFrequencyData(drumData);
     const hits = drums.update(hasSound ? drumData : data, time, binHz, isPlaying);
     if (hits.kick) kickCount++;
     if (hits.snare) snareCount++;
@@ -217,11 +260,12 @@
       frame.snare = (0.6 + 0.4 * hits.snare) * options.flashes / 100;
     }
     flashAge += dt;
-    if (sound.isBeat && time - lastFlash >= MIN_FLASH_MS) {
+    // The flash follows the kick that is heard; the clock only takes over while no kicks come.
+    if ((hits.kick || (sound.isBeat && time - lastPunch > 700)) && time - lastFlash >= MIN_FLASH_MS) {
       lastFlash = time;
       flashAge = 0;
     }
-    frame.flash = Math.min(1, flashAge / 0.06) * Math.exp(-Math.max(0, flashAge - 0.06) * 6) * options.flashes / 100 * power;
+    frame.flash = Math.min(1, flashAge / 0.025) * Math.exp(-Math.max(0, flashAge - 0.025) * 6) * options.flashes / 100 * power;
     frame.time = (frame.time + dt) % TIME_WRAP;
     if (!sound.isQuiet) {
       beatClock = (beatClock + dt * sound.tempo / 60) % 960;
@@ -243,7 +287,32 @@
     frame.warp = Math.min(4, drive * movement);
   }
 
+  // Follows the sound of this moment: unsmoothed, so the ring moves with the music and not after it.
+  function drawRing(dt, isReduced) {
+    const wanted = ringOptions.enabled && !isReduced ? 1 : 0;
+    ringAlpha += (wanted - ringAlpha) * Math.min(1, dt * 6);
+    frame.rim = 1 - ringAlpha; // the ring replaces the rippling rim of the tunnel
+    if (ringAlpha < 0.01) {
+      if (isRingDrawn) ringContext.clearRect(0, 0, ringCanvas.width, ringCanvas.height);
+      isRingDrawn = false;
+      return;
+    }
+    isRingDrawn = true;
+    ringLevels.update(hasSound ? drumData : data, binHz, dt, ringOptions.strength / 100, ringOptions.smoothing / 100);
+    ringSpin = (ringSpin + dt * ringOptions.spin / 100 * 0.4) % TAU;
+    const radius = window.spectrumRing.BASE_RADIUS * ringOptions.size / 100 * frame.scale;
+    window.spectrumRing.layout(ringLevels.levels, { points: RING_POINTS, mirror: ringOptions.mirror, radius, spin: ringSpin }, ringShape);
+    ringContext.setTransform(ringScale, 0, 0, ringScale, 0, 0);
+    ringContext.clearRect(0, 0, 1280, 720);
+    window.spectrumRing.draw(ringContext, ringShape, ringOptions, { x: frame.x, y: frame.y, radius, ember: frame.color, alpha: ringAlpha * frame.dim * (1 - 0.6 * frame.focus) });
+  }
+
   function applySize() {
+    ringScale = Math.min(2, pixelScale);
+    if (ringCanvas.width !== Math.round(1280 * ringScale)) {
+      ringCanvas.width = Math.round(1280 * ringScale);
+      ringCanvas.height = Math.round(720 * ringScale);
+    }
     // No sharper than 720p: the picture is all soft light, and the clip needs the graphics chip too.
     const scale = Math.min(1, pixelScale) * quality;
     renderer.resize(Math.round(1280 * scale), Math.round(720 * scale));
@@ -275,7 +344,6 @@
     update(time, dt);
     const isReduced = reducedMotion.matches;
     // The MilkDrop layer needs real sound, and stays away with reduced motion.
-    if (analyser) analyser.getByteTimeDomainData(samples);
     const canUseMilkdrop = hasSound && !isReduced;
     let orbitShare = options.enabled ? 1 : 0, milkdropShare = 1;
     if (auto.enabled) {
@@ -288,6 +356,7 @@
       milkdropShare = mix * (SOLO_BOOST - (SOLO_BOOST - 1) * beside);
     }
     isNewTrack = false;
+    drawRing(dt, isReduced);
     window.milkdrop.update(time, canUseMilkdrop ? samples : null, frame.dim * (1 - 0.8 * frame.focus) * milkdropShare);
     renderer.begin();
     // The kick is scaled for drawing only: update() compares against the unscaled value.
@@ -312,6 +381,8 @@
     // The choices of the "visuals" screen; see visual-settings.js.
     configure(settings) {
       options = settings.orbit;
+      delayMs = settings.sound.delay;
+      ringOptions = settings.ring;
       auto = settings.auto;
       window.milkdrop.configure({ ...settings.milkdrop, enabled: settings.milkdrop.enabled || auto.enabled });
     },
@@ -328,6 +399,8 @@
     setClipColor(value) { clipColor = value; },
     // 'wave', 'pulse', 'spark', 'mist' or 'block'; anything else becomes 'wave'.
     setMood(name) { mood = MOOD_NAMES.includes(name) ? name : 'wave'; },
+    // The values that drive the picture, for measuring how late the picture follows the sound.
+    probe: () => ({ bass: frame.bass, punch: frame.punch, flash: frame.flash, snare: frame.snare, high: frame.high }),
     // For measuring on the party PC, from the developer console.
     stats: () => ({ renderer: renderer.kind, kickCount, snareCount, workMs, intervalMs, quality, tempo: detector.state.tempo, power, confidence: detector.state.confidence, mix, beside })
   };
