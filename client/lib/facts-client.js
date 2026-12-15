@@ -1,0 +1,84 @@
+// Asks the shared server for the facts about a song and keeps a copy, so a party goes on without internet.
+// Where the server is and the access code are in facts-server.json in orbit's own folder.
+const fs = require('node:fs');
+const path = require('node:path');
+
+const TIMEOUT_MS = 30000; // the server may still have to write them
+const CACHE_LIMIT = 1000;
+
+function createFactsClient({ folder, fetch = globalThis.fetch }) {
+  const configFile = path.join(folder, 'facts-server.json');
+  const cacheFile = path.join(folder, 'facts-cache.json');
+  const asked = new Map(); // one request per song and run
+  let cache;
+
+  const readJson = (file, fallback) => {
+    try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return fallback; }
+  };
+  const config = () => {
+    const { url, code } = readJson(configFile, {});
+    return /^https:\/\/|^http:\/\/127\.0\.0\.1[:/]/.test(url || '') && code ? { url: url.replace(/\/$/, ''), code } : null;
+  };
+  const stored = () => (cache ||= readJson(cacheFile, {}));
+  const write = () => {
+    const keys = Object.keys(stored());
+    for (const key of keys.slice(0, Math.max(0, keys.length - CACHE_LIMIT))) delete cache[key];
+    fs.mkdirSync(folder, { recursive: true });
+    fs.writeFileSync(cacheFile, JSON.stringify(cache));
+  };
+
+  const call = async (route, options = {}) => {
+    const server = config();
+    if (!server) return null;
+    const response = await fetch(server.url + route, { ...options, headers: { Authorization: `Bearer ${server.code}` }, signal: AbortSignal.timeout(TIMEOUT_MS) });
+    return response.ok ? response.json() : null;
+  };
+
+  async function load(key, artist, title, lang) {
+    try {
+      const answer = await call(`/facts?${new URLSearchParams({ artist, title, lang })}`);
+      if (answer && (answer.bio || answer.facts?.length)) {
+        delete stored()[key];
+        stored()[key] = answer;
+        write();
+        return answer;
+      }
+    } catch (error) {
+      console.error('orbit: facts are not available:', error.message);
+    }
+    return stored()[key] || null;
+  }
+
+  return {
+    async search(query, lang = 'nl') {
+      try {
+        return await call(`/search?${new URLSearchParams({ q: String(query || '').slice(0, 100), lang: String(lang).slice(0, 5) })}`);
+      } catch (error) {
+        console.error('orbit: the facts cannot be searched:', error.message);
+        return null;
+      }
+    },
+    get(artist, title, lang = 'nl') {
+      const values = [String(artist || '').slice(0, 150), String(title || '').slice(0, 150), String(lang).slice(0, 5)];
+      if (!values[0]) return Promise.resolve(null);
+      const key = values.join('|').toLowerCase();
+      if (!asked.has(key)) asked.set(key, load(key, ...values));
+      return asked.get(key);
+    },
+    // A wrong fact: gone here and on the server.
+    async hide(id) {
+      const number = Number(id);
+      if (!Number.isInteger(number)) return false;
+      for (const entry of Object.values(stored())) entry.facts = entry.facts.filter((fact) => fact.id !== number);
+      write();
+      asked.clear();
+      try {
+        return Boolean(await call('/facts/hide', { method: 'POST', body: JSON.stringify({ id: number }) }));
+      } catch {
+        return false;
+      }
+    }
+  };
+}
+
+module.exports = { createFactsClient };

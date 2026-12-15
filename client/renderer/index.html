@@ -15,14 +15,58 @@
   <div id="clip" hidden><div id="player"></div></div>
 
   <header id="topBar" hidden>
-    <button id="logo" class="logo" aria-label="Menu" aria-expanded="false"></button>
+    <nav id="quickMenu" aria-label="Snelmenu">
+      <span class="wave"></span><span class="wave"></span>
+      <div class="menu-surface"></div>
+      <button type="button" id="logo" class="logo" aria-label="Menu" aria-expanded="false"></button>
+      <div class="menu-item" style="--delay: 220ms"><button type="button" class="menu-button" data-open="find" title="zoek een nummer (Z)"><svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>zoek</button></div>
+      <span class="menu-item menu-line" style="--delay: 250ms"></span>
+      <div class="menu-item" style="--delay: 280ms">
+        <div class="switch" role="group" aria-label="Infopaneel">
+          <button type="button" data-extra="facts">weetjes</button>
+          <button type="button" data-extra="karaoke">karaoke</button>
+          <button type="button" data-extra="none">uit</button>
+        </div>
+      </div>
+      <span class="menu-item menu-line" style="--delay: 310ms"></span>
+      <div class="menu-anchor">
+        <div class="menu-item" style="--delay: 340ms"><button type="button" class="menu-button" id="joinToggle" aria-expanded="false" title="meedoen: QR-code (M)"><svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2zM18 14h2M14 18v2"/></svg>meedoen</button></div>
+        <div id="menuJoin" class="menu-drop" hidden>
+          <div class="switch" role="group" aria-label="Welke QR-code">
+            <button type="button" data-qr="join">meedoen</button>
+            <button type="button" data-qr="wifi">wifi</button>
+          </div>
+          <img id="menuQr" alt="QR-code" hidden>
+          <p id="menuQrText"></p>
+          <button type="button" class="button secondary small" id="menuQrLarge">groot op tv</button>
+        </div>
+      </div>
+      <div class="menu-item" style="--delay: 370ms"><button type="button" class="menu-button" data-open="requests" title="wachtlijst" aria-label="Wachtlijst"><svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h12M4 12h12M4 18h8M19 14v6M16 17h6"/></svg><span id="queueCount" hidden></span></button></div>
+      <div class="menu-item" style="--delay: 385ms"><button type="button" class="menu-button" id="infoToggle" aria-expanded="false" title="wat speelt er" aria-label="Wat speelt er"><svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg></button></div>
+      <div class="menu-anchor">
+        <div class="menu-item" style="--delay: 400ms"><button type="button" class="menu-button" id="moreToggle" aria-expanded="false" title="meer en instellingen" aria-label="Meer en instellingen"><svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.3 9.9 L22.1 10.4 L22.1 13.6 L19.3 14.1 L18.6 15.7 L20.3 18.0 L18.0 20.3 L15.7 18.6 L14.1 19.3 L13.6 22.1 L10.4 22.1 L9.9 19.3 L8.3 18.6 L6.0 20.3 L3.7 18.0 L5.4 15.7 L4.7 14.1 L1.9 13.6 L1.9 10.4 L4.7 9.9 L5.4 8.3 L3.7 6.0 L6.0 3.7 L8.3 5.4 L9.9 4.7 L10.4 1.9 L13.6 1.9 L14.1 4.7 L15.7 5.4 L18.0 3.7 L20.3 6.0 L18.6 8.3z"/><circle cx="12" cy="12" r="3.2"/></svg></button></div>
+        <div id="menuInfo" class="menu-drop" hidden><dl id="infoList"></dl></div>
+        <div id="menuMore" class="menu-drop" hidden>
+          <h3>scherm</h3>
+          <button type="button" data-open="visualSettings">visuals</button>
+          <button type="button" data-open="clips">clips bij dit nummer</button>
+          <button type="button" id="openWebScreen">direct op tv</button>
+          <button type="button" id="menuFullscreen">volledig scherm<kbd>F</kbd></button>
+          <h3>avond</h3>
+          <button type="button" data-open="played">vanavond gespeeld</button>
+          <button type="button" data-open="factsBrowser">weetjes bekijken</button>
+          <h3>orbit</h3>
+          <button type="button" data-open="settings"><svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.3 9.9 L22.1 10.4 L22.1 13.6 L19.3 14.1 L18.6 15.7 L20.3 18.0 L18.0 20.3 L15.7 18.6 L14.1 19.3 L13.6 22.1 L10.4 22.1 L9.9 19.3 L8.3 18.6 L6.0 20.3 L3.7 18.0 L5.4 15.7 L4.7 14.1 L1.9 13.6 L1.9 10.4 L4.7 9.9 L5.4 8.3 L3.7 6.0 L6.0 3.7 L8.3 5.4 L9.9 4.7 L10.4 1.9 L13.6 1.9 L14.1 4.7 L15.7 5.4 L18.0 3.7 L20.3 6.0 L18.6 8.3z"/><circle cx="12" cy="12" r="3.2"/></svg>instellingen</button>
+          <button type="button" id="debugToggle">debug<kbd>D</kbd></button>
+        </div>
+      </div>
+    </nav>
     <div id="toolbar">
       <div id="visualsOnlyTools" hidden>
         <span class="chip"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="9"/></svg>alleen visuals bij dit nummer</span>
         <button class="button secondary small" id="showClipAgain">clip weer tonen</button>
         <label class="remember"><input type="checkbox" id="rememberVisualsOnly">ook de volgende keer</label>
       </div>
-      <button class="button secondary small" id="fullscreen">volledig scherm</button>
     </div>
   </header>
 
@@ -37,47 +81,50 @@
       <button class="button small" id="listenToClip" hidden>naar de clip</button>
   </div>
 
-  <nav id="menu" class="panel" aria-label="Menu" hidden>
-    <button class="button" data-open="wifi">toon wifi-qr</button>
-    <button class="button secondary" data-open="join">meedoen</button>
-    <button class="button secondary" id="openWebScreen">direct op tv</button>
-    <button class="button secondary" data-open="find">zoek een nummer</button>
-    <button class="button secondary" data-open="requests">wachtlijst</button>
-    <button class="button secondary" data-open="history">vanavond</button>
-    <button class="button secondary" data-open="clips">clips</button>
-    <button class="button secondary" data-open="visualSettings">visuals</button>
-    <button class="button secondary" data-open="settings">instellingen</button>
-    <button class="button secondary" id="debugToggle">debug</button>
-  </nav>
-
   <section id="find" class="panel" hidden>
-    <div class="sheet-head"><h2>zoeken</h2><button class="button secondary small" data-close>sluit</button></div>
-    <input id="findQuery" type="search" maxlength="100" autocomplete="off" spellcheck="false" placeholder="nummer of artiest" aria-label="Nummer of artiest">
+    <div class="sheet-head"><button type="button" id="findBack" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span></span></button><h2 id="findTitle">zoeken</h2><button class="button secondary small" data-close>sluit</button></div>
+    <input id="findQuery" type="search" maxlength="100" autocomplete="off" spellcheck="false" placeholder="nummer, artiest of album" aria-label="Nummer, artiest of album">
+    <div id="findFilters" class="segments" role="group" aria-label="Wat zoek je">
+      <span class="slider" aria-hidden="true"></span>
+      <button type="button" data-filter="all">alles</button><button type="button" data-filter="songs">nummers</button><button type="button" data-filter="artists">artiesten</button><button type="button" data-filter="albums">albums</button>
+    </div>
     <p id="findStatus" role="status"></p>
-    <ol id="findResults" class="song-list scrolls"></ol>
+    <div id="findBody" class="scrolls"></div>
   </section>
   <section id="findSide" class="panel" hidden>
-    <h2>hierna</h2>
-    <p class="hint" id="findEmpty">Nog niets aangevraagd.</p>
-    <ol id="findNext" class="song-list"></ol>
-    <button class="button secondary" data-open="requests">hele wachtlijst</button>
+    <div class="scrolls">
+      <h3 id="findNowTitle" hidden>nu speelt</h3>
+      <ol id="findNow" class="song-list"></ol>
+      <h3>hierna</h3>
+      <p class="hint" id="findEmpty">Nog niets aangevraagd.</p>
+      <ol id="findNext" class="song-list"></ol>
+      <h3 id="findLaterTitle" hidden>daarna uit spotify</h3>
+      <ol id="findLater" class="song-list"></ol>
+    </div>
+    <button type="button" class="list-link" data-open="requests"><svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h12M4 12h12M4 18h8M19 14v6M16 17h6"/></svg><span>hele wachtlijst</span><i id="findCount" hidden></i><svg class="go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
   </section>
 
   <section id="requests" class="panel" hidden>
     <div class="sheet-head"><h2>wachtlijst</h2><button class="button small" data-open="find">zoeken</button><button class="button secondary small" data-close>sluit</button></div>
-    <p id="requestNow"></p>
-    <h3>aangevraagd</h3>
-    <div class="scrolls">
-      <p class="hint" id="requestEmpty">Nog niets aangevraagd.</p>
-      <ol id="requestList" class="song-list"></ol>
-      <h3 id="requestLaterTitle" hidden>daarna uit spotify</h3>
-      <ol id="requestLater" class="song-list"></ol>
+    <div id="requestTabs" class="segments">
+      <span class="slider"></span>
+      <button type="button" data-tab="queue" aria-pressed="true">hierna</button>
+      <button type="button" data-tab="played" aria-pressed="false">gespeeld</button>
     </div>
-  </section>
-
-  <section id="history" class="panel" hidden>
-    <h2>vanavond</h2>
-    <ol id="historyList"></ol>
+    <div id="queueView">
+      <p id="requestNow"></p>
+      <h3>aangevraagd</h3>
+      <div class="scrolls">
+        <p class="hint" id="requestEmpty">Nog niets aangevraagd.</p>
+        <ol id="requestList" class="song-list"></ol>
+        <h3 id="requestLaterTitle" hidden>daarna uit spotify</h3>
+        <ol id="requestLater" class="song-list"></ol>
+      </div>
+    </div>
+    <div id="playedView" class="scrolls" hidden>
+      <p class="hint" id="playedEmpty">Nog niets gespeeld.</p>
+      <ol id="playedList" class="song-list"></ol>
+    </div>
   </section>
 
   <section id="clips" class="panel" hidden>
@@ -120,23 +167,48 @@
     <div class="row"><button class="button secondary" id="visualDefaults">standaard</button><button class="button secondary" data-close>sluit</button></div>
   </section>
 
+  <section id="factsBrowser" class="panel" hidden>
+    <div class="sheet-head"><h2>weetjes</h2><button class="button secondary small" data-close>sluit</button></div>
+    <input id="factsQuery" type="search" maxlength="100" autocomplete="off" spellcheck="false" placeholder="artiest of nummer" aria-label="Artiest of nummer">
+    <p id="factsStatus" role="status"></p>
+    <div id="factsResults" class="scrolls"></div>
+  </section>
+
   <pre id="debug" hidden></pre>
+
+  <aside id="factCard" aria-live="polite" hidden>
+    <header id="factHead">
+      <button type="button" id="factIcon"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="factIconShape"/></svg></button>
+      <span id="factAbout"></span>
+    </header>
+    <p id="factText"></p>
+  </aside>
+
+  <div id="karaoke" hidden></div>
 
   <section id="settings" class="panel" hidden>
     <form id="form">
       <h2>instellingen</h2>
+      <div class="columns"><div class="column">
       <label for="ssid">naam van het wifi-netwerk</label><input id="ssid" maxlength="32">
       <label for="password">wachtwoord</label><input id="password" type="password" maxlength="63" autocomplete="off">
       <label for="security">beveiliging</label>
       <select id="security"><option value="wpa">WPA/WPA2/WPA3</option><option value="open">geen wachtwoord</option></select>
       <label class="checkbox"><input type="checkbox" id="showPassword">wachtwoord ook als tekst op tv tonen</label>
+      </div><div class="column">
       <label class="checkbox"><input type="checkbox" id="audioSync">clips op geluid synchroniseren</label>
+      <label for="extra">infopaneel</label>
+      <select id="extra"><option value="facts">weetjes</option><option value="karaoke">karaoke</option><option value="none">uit</option></select>
+      <label for="factsPerTrack">weetjes per nummer</label>
+      <select id="factsPerTrack"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="0">zoveel als past</option></select>
       <label for="audio">geluid voor de visuals</label>
       <select id="audio"><option value="auto">automatisch (wat de computer afspeelt)</option><option value="mic">microfoon</option><option value="fake">nagebootst</option></select>
       <label for="spotifyClientId">spotify client id (volgende clip alvast zoeken)</label>
       <input id="spotifyClientId" maxlength="32" spellcheck="false" autocomplete="off">
       <div class="row"><button class="button secondary" type="button" id="spotifyLink">koppel spotify</button><span id="spotifyLinkStatus"></span></div>
-      <div class="row"><button class="button" type="submit">bewaar</button><button class="button secondary" type="button" data-close>sluit</button></div>
+      </div></div>
+      <p class="disclaimer">De weetjes zijn door AI samengevat uit Wikipedia (CC BY-SA) en kunnen fouten bevatten. Met W haal je een fout weetje weg. De karaoketeksten komen van LRCLIB.</p>
+      <div class="row"><button class="button" type="submit">bewaar</button><button class="button secondary" type="button" data-close>sluit</button><button class="button secondary" type="button" data-open="factsBrowser">weetjes bekijken</button></div>
     </form>
   </section>
 
@@ -173,6 +245,7 @@
         <button class="button secondary small icon" id="previousTrack" aria-label="Vorige nummer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
         <button class="button secondary small icon" id="playPause" aria-label="Pauze of afspelen"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="playPauseShape" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>
         <button class="button secondary small icon" id="nextTrack" aria-label="Volgende nummer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 5h2v14h-2zM4 5l11 7-11 7z"/></svg></button>
+        <button class="button secondary small icon" id="openList" data-open="find" aria-label="Zoeken en wachtlijst" title="zoeken en wachtlijst (Z)"><svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h12M4 12h12M4 18h8M19 14v6M16 17h6"/></svg><i id="openListCount" hidden></i></button>
       </div>
       <div id="playbackStatus" role="status"></div>
       </div>
@@ -220,7 +293,16 @@
 <script src="photo-viewer.js"></script>
 <script src="audio-align.js"></script>
 <script src="audio-sync.js"></script>
+<script src="fact-picker.js"></script>
+<script src="fact-kinds.js"></script>
+  <script src="fact-card.js"></script>
+  <script src="facts-browser.js"></script>
+  <script src="karaoke-lines.js"></script>
+  <script src="karaoke-panel.js"></script>
+<script src="played.js"></script>
 <script src="requests.js"></script>
+<script src="search.js"></script>
+<script src="quick-menu.js"></script>
 <script src="app.js"></script>
 <script src="party.js"></script>
 </body>

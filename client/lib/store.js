@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { normalizeVisualSettings } = require('../renderer/visual-settings');
 
-const DEFAULTS = { ssid: '', password: '', security: 'wpa', showPassword: true, audio: 'auto', audioSync: true };
+const DEFAULTS = { ssid: '', password: '', security: 'wpa', showPassword: true, audio: 'auto', audioSync: true, extra: 'facts', factsPerTrack: 0 };
 
 module.exports = function createStore(folder, safeStorage) {
   const filePath = (name) => path.join(folder, name);
@@ -48,10 +48,20 @@ module.exports = function createStore(folder, safeStorage) {
     visualSettings: () => normalizeVisualSettings(readJson('visuals.json', {})),
     saveVisualSettings: (input) => writeJson('visuals.json', normalizeVisualSettings(input)),
     history: () => readJson(historyFile(), []),
+    // Every evening there is a history of.
+    allHistory() {
+      let names = [];
+      try { names = fs.readdirSync(folder).filter((name) => /^history-\d{4}-\d{2}-\d{2}\.json$/.test(name)); } catch { /* nothing yet */ }
+      return names.flatMap((name) => readJson(name, []));
+    },
     addHistory(entry) {
       const list = readJson(historyFile(), []);
-      list.push({ time: Date.now(), title: String(entry.title).slice(0, 150), artist: String(entry.artist).slice(0, 100) });
-      writeJson(historyFile(), list);
+      const added = { time: Date.now(), title: String(entry.title).slice(0, 150), artist: String(entry.artist).slice(0, 100) };
+      if (/^[\w-]{11}$/.test(entry.videoId)) added.videoId = entry.videoId;
+      // Starting the app again during a song does not count it a second time.
+      const last = list.at(-1);
+      if (last && last.title === added.title && last.artist === added.artist && added.time - last.time < 10 * 60 * 1000) return;
+      writeJson(historyFile(), [...list, added]);
     }
   };
 };

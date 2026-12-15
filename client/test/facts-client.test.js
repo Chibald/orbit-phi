@@ -1,0 +1,30 @@
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { createFactsClient } = require('../lib/facts-client');
+
+test('keeps a copy of the facts and can remove one', async (t) => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'orbit-facts-'));
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(folder, 'facts-server.json'), JSON.stringify({ url: 'https://example.test/', code: 'secret' }));
+  const calls = [];
+  const answer = { bio: '', facts: [{ id: 1, text: 'a' }, { id: 2, text: 'b' }] };
+  const online = createFactsClient({ folder, fetch: async (url, options) => {
+    calls.push([url, options.headers.Authorization]);
+    return { ok: true, json: async () => structuredClone(answer) };
+  } });
+  assert.strictEqual((await online.get('Blur', 'Song 2')).facts.length, 2);
+  await online.get('Blur', 'Song 2');
+  assert.deepStrictEqual(calls, [['https://example.test/facts?artist=Blur&title=Song+2&lang=nl', 'Bearer secret']]);
+  await online.hide(1);
+
+  const offline = createFactsClient({ folder, fetch: async () => { throw new Error('offline'); } });
+  assert.deepStrictEqual((await offline.get('Blur', 'Song 2')).facts, [{ id: 2, text: 'b' }]);
+});
+
+test('does nothing without a server', async () => {
+  const client = createFactsClient({ folder: path.join(os.tmpdir(), 'orbit-none'), fetch: () => assert.fail('no request') });
+  assert.strictEqual(await client.get('Blur', 'Song 2'), null);
+});

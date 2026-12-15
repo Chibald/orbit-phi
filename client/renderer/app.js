@@ -171,6 +171,7 @@ function loadTrack(track, key) {
     if (!track.playing) sendSpotifyCommand('play'); // we paused Spotify, so we start it again
   }
   window.nowPlaying.change(key, track);
+  window.requestScreens.trackChanged();
   window.visuals.newTrack();
   if (playerReady) { player.stopVideo(); }
   prepareClips(track, key).catch((error) => console.error(error));
@@ -241,6 +242,10 @@ async function prepareNext() {
   const key = `${next.artist}|${next.title}`.toLowerCase();
   if (key === current.key || key === preparedKey) return;
   preparedKey = key;
+  window.requestScreens.trackChanged();
+  // The facts too, so the first card is not late while the server writes them.
+  if (settings?.extra === 'facts') api.factsGet(next.artist, next.title).catch(() => null);
+  if (settings?.extra === 'karaoke') api.lyricsGet(next.artist, next.title, next.duration).catch(() => null);
   if (window.clipScore.knownClips(await api.trackProfiles(key)).length) return debugScreen.log(`volgende is bekend: ${next.artist} - ${next.title}`);
   const [found, saved] = await Promise.all([api.clips(next), api.trackProfiles(key)]);
   if (!found.length) { preparedKey = ''; return; }
@@ -478,10 +483,11 @@ async function poll() {
     current.spotify = state.available ? { ...state, readAt: performance.now() } : null;
     if (party.item) {
       party.follow(state);
-    } else if (state.available) {
+    } else if (state.available && !party.jumping) { // songs skipped past on the way are not loaded
       const key = `${state.artist}|${state.title}`.toLowerCase();
       // The previous song is over and somebody asked for something: that goes first.
-      const isPromised = key !== current.key && party.takePromise(); // Spotify goes on with a request itself
+      const isPromised = key !== current.key && party.hasPromise(); // Spotify goes on with a request itself
+      if (key !== current.key) api.lineStarted({ title: state.title, artist: state.artist });
       if (!isPromised && key !== current.key && current.key && party.items.length && playerReady && await party.startNext()) return;
       if (key !== current.key) loadTrack(state, key);
       else syncClip(state);
@@ -720,8 +726,9 @@ async function seekTo(fraction) {
 }
 
 async function skipTrack(command) {
+  if (party.jumping) return;
   // Songs from the phones go before the next Spotify song.
-  if (command === 'next' && (party.item || party.items.length)) return party.next();
+  if (command === 'next' && (party.item || party.items.length || party.line.length)) return party.next();
   if (party.item) return player.seekTo(0, true);
   if (current.hasClipAudio) await returnToSpotify('play');
   await sendSpotifyCommand(command);
@@ -741,7 +748,7 @@ const fractionAt = (event) => {
 // ---------- Screen ----------
 // What comes after this song: requests from the phones go first.
 function upcoming() {
-  const [request] = party.items;
+  const request = party.line[0] || party.items[0];
   if (request) return { title: request.title, artist: `aangevraagd door ${request.by}`, cover: request.cover || `https://i.ytimg.com/vi/${request.videoId}/default.jpg` };
   if (party.item) return null;
   const next = useDemo ? demo.tracks[(demo.index + 1) % demo.tracks.length] : current.next;
@@ -773,11 +780,27 @@ function placeClip(veiled) {
   byId('clipSize').textContent = isFull ? 'clip klein' : 'clip groot';
 }
 
+// Only on the playing screen itself, while Spotify or its clip is really playing.
+function showInfo(state) {
+  const isClear = state && (state.playing || current.hasClipAudio) && page === null && !isClipFull
+    && !window.webScreen.isOpen && byId('start').hidden;
+  const track = isClear ? { artist: state.artist, title: state.title } : null;
+  // Where the song is; while the clip is heard, the clip tells.
+  const position = () => (current.hasClipAudio && playerReady ? player.getCurrentTime() - current.offset : window.clipSync.livePosition(current.spotify || state, performance.now()));
+  window.karaoke.update(settings?.extra === 'karaoke' ? track : null, position, state?.duration);
+  if (settings?.extra === 'facts' && track) window.factCard.update(track, position(), state.duration, settings.factsPerTrack);
+  else window.factCard.update(null);
+}
+
 function render() {
-  if (party.item) return party.render();
+  window.quickMenu.showState({ extra: settings?.extra, queued: party.items.length });
+  if (party.item) {
+    showInfo(null);
+    return party.render();
+  }
   const state = current.spotify;
   window.webScreen.setMusicPlaying(Boolean(state?.playing || current.hasClipAudio));
-  const full = ['wifi', 'join', 'settings', 'clips', 'find', 'requests'].includes(page);
+  const full = ['wifi', 'join', 'settings', 'clips', 'find', 'requests', 'factsBrowser'].includes(page);
   const hasClip = current.clips.length > 0 && !current.visualsOnly;
   byId('clip').hidden = !(state && hasClip && !full);
   // Hide the player without removing it, otherwise YouTube stops.
@@ -792,9 +815,11 @@ function render() {
   byId('nextClip').hidden = !hasClip || (current.clips.length < 2 && !current.fromMemory) || full;
   byId('visualsOnly').hidden = !hasClip || full;
   byId('visualsOnlyTools').hidden = !current.visualsOnly || full;
-  byId('clipBar').hidden = !state || full || !hasClip;
+  // No clip in sight, no bar under it. While the clip leads the sound it stays, for the way back to Spotify.
+  byId('clipBar').hidden = !state || full || !hasClip || (veiled && !current.hasClipAudio);
   byId('clipSize').hidden = false;
   placeClip(veiled);
+  showInfo(state);
   for (const [id, rating] of [['thumbUp', 'up'], ['thumbDown', 'down']]) {
     byId(id).hidden = !hasClip || full;
     byId(id).classList.toggle('chosen', hasClip && ratingOf(clipNow()?.id) === rating);
@@ -811,40 +836,33 @@ function render() {
   announceNext(state.duration, current.hasClipAudio ? position : window.clipSync.livePosition(state, performance.now()));
 }
 
+// The switch in the quick menu works at once, without saving the settings screen.
+async function setExtra(extra) {
+  await api.saveSettings({ ...settings, extra });
+  settings = await api.settings();
+  render();
+}
+
 async function showPage(name) {
+  // "vanavond gespeeld" is a tab of the wachtlijst screen.
+  const tab = name === 'played' ? 'played' : 'queue';
+  if (name === 'played') name = 'requests';
   page = name;
-  byId('menu').hidden = name !== 'menu';
-  byId('logo').setAttribute('aria-expanded', name === 'menu');
-  for (const id of ['history', 'settings', 'wifi', 'join', 'clips', 'visualSettings', 'find', 'requests']) byId(id).hidden = name !== id;
+  window.quickMenu.close();
+  for (const id of ['settings', 'wifi', 'join', 'clips', 'visualSettings', 'find', 'requests', 'factsBrowser']) byId(id).hidden = name !== id;
   byId('findSide').hidden = name !== 'find';
   if (name === 'find') await window.requestScreens.showSearch();
-  if (name === 'requests') await window.requestScreens.showRequests();
+  if (name === 'requests') await window.requestScreens.showRequests(tab);
+  if (name === 'factsBrowser') window.factsBrowser.show();
   if (name === 'join') await showJoin('guest');
   if (name === 'clips') await showProfiles();
   const isQr = name === 'wifi' || name === 'join';
   window.visuals.setFocus(isQr);
   // The QR screens always use the calm default, so the text stays readable.
   window.visuals.setMood(isQr ? 'wave' : current.mood);
-  if (name === 'history') {
-    const list = await api.history();
-    byId('historyList').replaceChildren(...list.reverse().map((entry) => {
-      const item = document.createElement('li');
-      const time = document.createElement('time');
-      time.textContent = new Date(entry.time).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
-      const names = document.createElement('span');
-      const title = document.createElement('b');
-      title.textContent = entry.title;
-      const artist = document.createElement('span');
-      artist.textContent = entry.artist;
-      names.append(title, artist);
-      item.append(time, names);
-      return item;
-    }));
-    if (!list.length) byId('historyList').textContent = 'Nog niets gespeeld.';
-  }
   if (name === 'visualSettings') showVisualSettings();
   if (name === 'settings') {
-    for (const key of ['ssid', 'password', 'security', 'audio']) byId(key).value = settings[key];
+    for (const key of ['ssid', 'password', 'security', 'audio', 'extra', 'factsPerTrack']) byId(key).value = settings[key];
     byId('showPassword').checked = settings.showPassword;
     byId('audioSync').checked = settings.audioSync;
     showAccount(await api.accountStatus());
@@ -873,7 +891,21 @@ async function showJoin(kind) {
 }
 
 // ---------- Controls ----------
-byId('logo').addEventListener('click', () => showPage(page === 'menu' ? null : 'menu'));
+// The rows behind the info button in the menu.
+const SYNC_NAMES = { manual: 'met de hand', audio: 'op geluid', estimate: 'geschat' };
+async function playingInfo() {
+  const clip = party.item ? null : clipNow();
+  const next = party.line[0] || party.items[0] || (await api.upcomingTracks().catch(() => []))[0];
+  const offset = `${current.offset.toFixed(1).replace('.', ',')} s`;
+  return [
+    ['geluid', byId('playbackStatus').getAttribute('aria-label') || 'er speelt niets'],
+    ['clip', party.item?.title || (current.visualsOnly ? 'alleen visuals' : clip?.title || current.clipNote || 'geen')],
+    ['gelijkloop', clip && !current.visualsOnly ? `${SYNC_NAMES[current.profiles[clip.id]?.source] || 'vanzelf'} · ${offset}` : '–'],
+    ['hierna', next?.title || '–']
+  ];
+}
+
+window.quickMenu.attach({ info: playingInfo, api, settings: () => settings, showPage, setExtra });
 document.querySelectorAll('[data-open]').forEach((button) => button.addEventListener('click', () => showPage(button.dataset.open)));
 document.querySelectorAll('[data-close]').forEach((button) => button.addEventListener('click', () => showPage(null)));
 byId('backToSpotify').addEventListener('click', () => returnToSpotify('play'));
@@ -884,7 +916,12 @@ byId('clipSize').addEventListener('click', toggleClipSize);
 byId('visualsOnly').addEventListener('click', showOnlyVisuals);
 byId('showClipAgain').addEventListener('click', showClipAgain);
 byId('rememberVisualsOnly').addEventListener('change', (event) => api.setVisualsOnly(current.key, event.target.checked));
-byId('fullscreen').addEventListener('click', () => api.fullscreen());
+const showFullscreen = (on) => {
+  document.body.classList.toggle('fullscreen', Boolean(on));
+  byId('menuFullscreen').firstChild.textContent = on ? 'volledig scherm uit' : 'volledig scherm';
+};
+api.onFullscreen(showFullscreen);
+api.isFullscreen().then(showFullscreen);
 window.audioSync.supported = ['win32', 'darwin'].includes(api.platform);
 window.audioSync.attach({
   api,
@@ -957,7 +994,7 @@ byId('timeline').addEventListener('pointercancel', () => { scrubbing = null; });
 byId('form').addEventListener('submit', async (event) => {
   event.preventDefault();
   const audioBefore = settings.audio;
-  await api.saveSettings({ ssid: byId('ssid').value.trim(), password: byId('password').value, security: byId('security').value, audio: byId('audio').value, showPassword: byId('showPassword').checked, audioSync: byId('audioSync').checked });
+  await api.saveSettings({ ssid: byId('ssid').value.trim(), password: byId('password').value, security: byId('security').value, audio: byId('audio').value, showPassword: byId('showPassword').checked, audioSync: byId('audioSync').checked, extra: byId('extra').value, factsPerTrack: Number(byId('factsPerTrack').value) });
   settings = await api.settings();
   if (settings.audio !== audioBefore) await window.visuals.listen(settings.audio);
   toast('bewaard');
@@ -1043,15 +1080,28 @@ let idle;
 function wake() {
   document.body.classList.remove('idle');
   clearTimeout(idle);
-  idle = setTimeout(() => { if (page === null) document.body.classList.add('idle'); }, 3000);
+  idle = setTimeout(() => { if (page === null && !window.quickMenu.isOpen) document.body.classList.add('idle'); }, 3000);
 }
 addEventListener('mousemove', wake);
 
 addEventListener('keydown', async (event) => {
   // Escape also closes the panel while a slider or checkbox has the focus.
   if (event.target.matches('input, select') && !(event.key === 'Escape' && event.target.matches('[type=range], [type=checkbox], #milkdrop-preset'))) return;
-  if (event.key === 'Escape') return isClipFull && page === null ? toggleClipSize() : showPage(null);
+  if (event.key === 'Escape') {
+    if (window.quickMenu.isOpen) return window.quickMenu.back();
+    if (page === 'find' && window.requestScreens.back()) return;
+    return isClipFull && page === null ? toggleClipSize() : showPage(null);
+  }
+  if (event.key.toLowerCase() === 'z' && byId('start').hidden) {
+    event.preventDefault(); // otherwise the letter lands in the search field
+    return showPage('find');
+  }
+  if (event.key.toLowerCase() === 'm' && byId('start').hidden) {
+    await showPage(null);
+    return window.quickMenu.showJoin();
+  }
   if (event.key.toLowerCase() === 'g') return toggleClipSize();
+  if (event.key.toLowerCase() === 'w') return window.factCard.removeShown();
   if (event.key.toLowerCase() === 'f') return api.fullscreen();
   if (event.key.toLowerCase() === 'n') return nextClip();
   if (event.key.toLowerCase() === 'd') return debugScreen.toggle();

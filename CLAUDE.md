@@ -4,7 +4,7 @@ Electron party screen: visuals and YouTube clips for what Spotify is playing.
 
 ## Layout
 - `client/` is the Electron app, including the web server for the phones; its tests are in `client/test/`.
-- `server/` is the shared Cloudflare backend (not built yet).
+- `server/` is the shared Cloudflare backend for the facts; its tests are in `server/test/`.
 
 ## Conventions
 - Identifiers, file names, CSS classes, IPC channels, comments and test names are in English.

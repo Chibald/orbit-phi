@@ -6,7 +6,8 @@ const party = {
   item: null,
   since: 0,
   lastSent: '',
-  promised: '', // a request that was just put in Spotify's queue and has not started yet
+  line: [], // what waits in Spotify's own queue
+  jumping: false, // while orbit skips Spotify to a chosen track
   handedFor: '',
 
   // Spotify plays its own requests; they are put in its queue shortly before the song ends.
@@ -15,22 +16,20 @@ const party = {
     this.handedFor = moment;
     const item = await api.partyHandoff();
     if (!item) return null;
-    this.promised = item.uri;
     debugScreen.log(`in de spotify-wachtrij: ${item.title} (${item.by})`);
     return item;
   },
 
   handToSpotify() {
     const state = current.spotify;
-    if (this.item || useDemo || !state?.playing || !this.items[0]?.uri || this.promised) return Promise.resolve(null);
+    if (this.item || this.jumping || useDemo || !state?.playing || !this.items[0]?.uri || this.line.length) return Promise.resolve(null);
     const left = state.duration - window.clipSync.livePosition(state, performance.now());
     return left > 0 && left <= HANDOVER_BEFORE_END_SECONDS ? this.handOver(current.key) : Promise.resolve(null);
   },
 
-  takePromise() {
-    const had = Boolean(this.promised);
-    this.promised = '';
-    return had;
+  // Spotify goes on with a track of its own queue, so the next request waits.
+  hasPromise() {
+    return this.line.length > 0;
   },
 
   async startNext() {
@@ -49,23 +48,23 @@ const party = {
     player.unMute();
     player.setVolume(100);
     window.nowPlaying.change(`queue:${item.videoId}`, { title: item.title, artist: `aangevraagd door ${item.by}`, cover: `https://i.ytimg.com/vi/${item.videoId}/hqdefault.jpg` });
+    window.requestScreens.trackChanged();
     window.visuals.setPlaying(true);
     window.visuals.newTrack();
     debugScreen.log(`wachtlijst: ${item.title} (${item.by})`);
-    if (!useDemo) api.addHistory({ title: item.title, artist: `aangevraagd door ${item.by}` });
+    if (!useDemo) api.addHistory({ title: item.title, artist: `aangevraagd door ${item.by}`, videoId: item.videoId });
     render();
     return true;
   },
 
   // The next queued song, or back to Spotify when the list is empty.
   async next() {
+    if (this.jumping) return true;
     // Already in Spotify's queue: skipping there is enough.
-    const isWaiting = Boolean(this.promised) && !this.item;
-    if (isWaiting || (this.items[0]?.uri && await this.handOver(`skip ${this.items[0].id}`))) {
-      if (this.item) this.stop();
-      await sendSpotifyCommand('next');
-      await sendSpotifyCommand('play');
-      return true;
+    if (!this.item && this.line.length) return this.jump(this.line[0]);
+    if (this.items[0]?.uri) {
+      const item = await this.handOver(`skip ${this.items[0].id}`);
+      if (item) return this.jump(item);
     }
     if (!this.item) return this.startNext();
     this.since = performance.now();
@@ -73,6 +72,33 @@ const party = {
     this.stop();
     await sendSpotifyCommand('play');
     return false;
+  },
+
+  // Buttons that skip wait until Spotify has arrived at the chosen track.
+  setJumping(on) {
+    this.jumping = on;
+    document.body.classList.toggle('jumping', on);
+  },
+
+  // A Spotify track, right now.
+  async jump(track) {
+    if (this.jumping) return true;
+    this.setJumping(true);
+    const had = Boolean(this.item);
+    if (had) this.stop();
+    const result = await api.lineJump({ uri: track.uri, title: track.title, by: track.by ?? track.artist, cover: track.cover }).catch(() => 'refused');
+    this.setJumping(false);
+    if (result === 'waiting') window.toast('spotify heeft het nummer nog niet: het staat klaar');
+    if (result === 'refused') window.toast('spotify doet het niet: speelt er iets, en is de koppeling goed?');
+    if (result !== 'ok' && had) await sendSpotifyCommand('play');
+    return result === 'ok';
+  },
+
+  // An artist or album takes the place of what Spotify was playing.
+  async playContext(uri) {
+    if (!await api.playContext(uri)) return false;
+    if (this.item) this.stop();
+    return true;
   },
 
   stop() {
@@ -98,7 +124,7 @@ const party = {
     byId('cover').hidden = false;
     byId('nowPlaying').hidden = page === 'wifi' || page === 'join';
     for (const id of ['backToSpotify', 'listenToClip', 'nextClip', 'thumbUp', 'thumbDown', 'visualsOnly', 'visualsOnlyTools']) byId(id).hidden = true;
-    byId('clipBar').hidden = full;
+    byId('clipBar').hidden = full || veiled;
     placeClip(veiled);
     byId('progress').style.width = `${Math.min(100, (scrubbing ?? player.getCurrentTime() / duration) * 100)}%`;
     window.nowPlaying.setStatus({ icon: 'queue', text: 'uit de wachtlijst · spotify wacht' });
@@ -119,15 +145,32 @@ const party = {
 };
 
 api.onPartyQueue((items) => { party.items = items; });
-window.requestScreens.nowPlaying = () => (party.item ? { title: party.item.title, artist: `aangevraagd door ${party.item.by}` } : current.spotify);
+api.onLine((tracks) => { party.line = tracks; });
+window.requestScreens.nowPlaying = () => (party.item ? { title: party.item.title, artist: `aangevraagd door ${party.item.by}`, source: 'youtube' } : current.spotify);
+window.requestScreens.playTrack = async (track) => {
+  await showPage(null);
+  return party.jump(track);
+};
+window.requestScreens.playContext = async (uri) => {
+  if (!await party.playContext(uri)) return false;
+  await showPage(null);
+  return true;
+};
 window.requestScreens.playNext = async (items) => {
   party.items = items;
   await showPage(null);
-  await party.next();
+  const [first] = items;
+  if (!first?.uri) return party.startNext();
+  const item = await party.handOver(`now ${first.id} ${performance.now()}`);
+  if (item) await party.jump(item);
+  else window.toast('spotify doet het niet: speelt er iets, en is de koppeling goed?');
 };
 // Buttons pressed on the host phone.
 api.onPartyCommand(({ type, value }) => {
   if (type === 'skip' && party.item) party.next();
+  // The list arrived before this command, so the song the host picked is first.
+  if (type === 'now') value ? window.requestScreens.playTrack(value) : window.requestScreens.playNext(party.items);
+  if (type === 'play') window.requestScreens.playContext(value);
   if (party.item) return;
   if (type === 'nudge') nudge(value);
   const clip = current.clips[current.clip];

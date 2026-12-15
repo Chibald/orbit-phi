@@ -302,3 +302,34 @@ test('the TV adds, reorders and removes songs without a phone', async (t) => {
   party.queue.remove(party.queue.list()[0].id);
   assert.equal(party.queue.list().length, 1);
 });
+
+test('gives phones artists, albums and what was played most', async (t) => {
+  const id = 'a'.repeat(22);
+  const track = { uri: `spotify:track:${id}`, title: 'Track', artist: 'Band', duration: 100 };
+  const played = [];
+  const { request, post, join, hostToken } = await setup(t, {
+    music: {
+      search: async () => [track],
+      browse: async () => ({ tracks: [track], artists: [{ id, name: 'Band' }], albums: [], best: null }),
+      artistTracks: async () => [track],
+      artistAlbums: async () => ({ albums: [{ id, title: 'Record' }], more: true }),
+      albumTracks: async () => [track]
+    },
+    actions: { now: () => played.push('now'), play: (uri) => played.push(uri) },
+    top: () => [{ title: 'Track', artist: 'Band', count: 3 }]
+  });
+  const guest = await join('Anna');
+  assert.strictEqual((await post('/api/search', { text: 'band' }, guest)).json.artists[0].name, 'Band');
+  const artist = (await post('/api/artist', { id, name: 'Band' }, guest)).json;
+  assert.deepStrictEqual([artist.songs[0].id, artist.albums[0].title, artist.more], [track.uri, 'Record', true]);
+  assert.strictEqual((await post('/api/album', { id }, guest)).json.songs.length, 1);
+  assert.strictEqual((await post('/api/album', { id: '../x' }, guest)).status, 400);
+  assert.strictEqual((await post('/api/find', { title: 'Track', artist: 'Band' }, guest)).json.song.id, track.uri);
+  assert.strictEqual((await request('/api/top', { headers: guest })).json.top[0].count, 3);
+  assert.strictEqual((await post('/api/host/now', { videoId: track.uri }, guest)).status, 403);
+  const host = { ...guest, 'X-Host-Token': hostToken };
+  assert.strictEqual((await post('/api/host/now', { videoId: track.uri }, host)).status, 200);
+  assert.strictEqual((await post('/api/host/play', { uri: `spotify:artist:${id}` }, host)).status, 200);
+  assert.strictEqual((await post('/api/host/play', { uri: 'https://example.com' }, host)).status, 400);
+  assert.deepStrictEqual(played, ['now', `spotify:artist:${id}`]);
+});

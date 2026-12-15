@@ -1,7 +1,20 @@
 # orbit server
 
-Nog niet gebouwd. Hier komt de Cloudflare Worker met D1-database voor de weetjes en de gedeelde
-clipprofielen. Zie "Weetjes en gedeelde database" in [BACKLOG.md](../BACKLOG.md).
+Cloudflare Worker with a D1 database: the facts shown next to the music, shared between screens.
+Live at `the URL of your own Worker`.
 
-Geheimen (zoals de Anthropic-sleutel) horen nooit in git: zet ze als secret in Cloudflare,
-of lokaal in `.dev.vars`.
+- `GET /facts?artist=…&title=…&lang=nl` gives the bio and facts; `POST /facts/hide` removes a wrong one.
+- `GET /search?q=…` gives everything stored about matching artists and songs (at most 20).
+- Every request needs `Authorization: Bearer <code>`. The codes are Worker secrets (`ORBIT_CODE`, `ADMIN_CODE`).
+- A screen reads `facts-server.json` (`{"url": "…", "code": "…"}`) from orbit's data folder.
+- With the secret `ANTHROPIC_API_KEY` the Worker writes missing facts itself with Claude Haiku
+  (at most 200 artists or songs a day). Set it with `npx wrangler secret put ANTHROPIC_API_KEY`.
+
+## Commands
+
+- `npm test`
+- `npm run deploy`
+- `node seed/collect.js` fetches Wikipedia texts for the songs in the history.
+- `node seed/upload.js` uploads the facts in `seed/data/facts/`.
+
+Secrets stay in `.dev.vars` and listening data in `seed/data/`; neither is in git.

@@ -4,6 +4,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
+const { parseTrack, parseArtist, parseAlbum, bestArtist, TRACK_URI, CONTEXT_URI, SPOTIFY_ID } = require('./spotify-catalog');
 
 const PORT = 8898;
 const CONTROL_SCOPE = 'user-modify-playback-state';
@@ -15,17 +16,8 @@ const LOGIN_TIMEOUT_MS = 5 * 60 * 1000;
 const REFUSED_PAUSE_MS = 10 * 60 * 1000;
 const MAX_RESULTS = 10; // the most Spotify gives a personal app
 const MAX_UPCOMING = 5;
-const TRACK_URI = /^spotify:track:[A-Za-z0-9]{22}$/;
 
 const challengeFor = (verifier) => crypto.createHash('sha256').update(verifier).digest('base64url');
-
-// A track as orbit shows it, or null when it is something else (a podcast, a broken answer).
-function parseTrack(item) {
-  const artist = item?.artists?.[0]?.name;
-  if (item?.type !== 'track' || !TRACK_URI.test(item.uri) || !artist || !item.name) return null;
-  const cover = item.album?.images?.at(-1)?.url;
-  return { uri: item.uri, title: item.name, artist, duration: Math.round((item.duration_ms || 0) / 1000), ...(cover && { cover }) };
-}
 
 // The first song of the queue, named the way the players on the computer name it.
 function parseNext(body) {
@@ -142,7 +134,7 @@ function createSpotifyAccount({ folder, safeStorage, openLogin, fetch = globalTh
   }
 
   // One call to the Web API; null when there is no answer to use.
-  async function call(route, method = 'GET', isRetry = false) {
+  async function call(route, method = 'GET', body, isRetry = false) {
     const { clientId, refreshToken } = load();
     if (!refreshToken || now() < blockedUntil) return null;
     if (!access || now() >= access.until) {
@@ -157,9 +149,13 @@ function createSpotifyAccount({ folder, safeStorage, openLogin, fetch = globalTh
     }
     let response;
     try {
-      response = await fetch(API_URL + route, { method, headers: { Authorization: `Bearer ${access.token}` }, signal: AbortSignal.timeout(8000) });
+      response = await fetch(API_URL + route, {
+        method, signal: AbortSignal.timeout(8000),
+        headers: { Authorization: `Bearer ${access.token}`, ...(body && { 'Content-Type': 'application/json' }) },
+        ...(body && { body: JSON.stringify(body) })
+      });
     } catch { return null; }
-    if (response.status === 401 && !isRetry) { access = null; return call(route, method, true); }
+    if (response.status === 401 && !isRetry) { access = null; return call(route, method, body, true); }
     if (response.status === 429) blockedUntil = now() + (Number(response.headers.get('retry-after')) || 30) * 1000;
     if (response.status === 403) {
       blockedUntil = now() + REFUSED_PAUSE_MS;
@@ -176,6 +172,8 @@ function createSpotifyAccount({ folder, safeStorage, openLogin, fetch = globalTh
   }
 
   const nextTrack = async () => parseNext(await read('/me/player/queue'));
+  // Everything Spotify says it plays next, its own queue first; null when it cannot be asked.
+  const queuedUris = async () => (await read('/me/player/queue'))?.queue?.map((item) => item?.uri) ?? null;
   const upcoming = async () => ((await read('/me/player/queue'))?.queue || []).map(parseTrack).filter(Boolean).slice(0, MAX_UPCOMING);
 
   // Null when Spotify cannot be asked, an empty list when nothing was found.
@@ -183,6 +181,47 @@ function createSpotifyAccount({ folder, safeStorage, openLogin, fetch = globalTh
     const query = new URLSearchParams({ type: 'track', limit: MAX_RESULTS, q: String(text).slice(0, 100) });
     const body = await read(`/search?${query}`);
     return body ? (body.tracks?.items || []).map(parseTrack).filter(Boolean) : null;
+  }
+
+  // Songs, artists and albums for the search screen; null when Spotify cannot be asked.
+  async function browse(text) {
+    const q = String(text).slice(0, 100);
+    const body = await read(`/search?${new URLSearchParams({ type: 'track,artist,album', limit: MAX_RESULTS, q })}`);
+    if (!body) return null;
+    const artists = (body.artists?.items || []).map(parseArtist).filter(Boolean);
+    return {
+      tracks: (body.tracks?.items || []).map(parseTrack).filter(Boolean),
+      artists, albums: (body.albums?.items || []).map(parseAlbum).filter(Boolean), best: bestArtist(artists, q)
+    };
+  }
+
+  // Spotify no longer gives an artist's top songs; a search on the name comes closest.
+  async function artistTracks(id, name) {
+    const q = `artist:"${String(name).replace(/"/g, '').slice(0, 80)}"`;
+    const body = await read(`/search?${new URLSearchParams({ type: 'track', limit: MAX_RESULTS, q })}`);
+    return (body?.tracks?.items || []).filter((item) => item?.artists?.some((artist) => artist.id === id)).map(parseTrack).filter(Boolean);
+  }
+
+  async function artistAlbums(id, offset = 0) {
+    if (!SPOTIFY_ID.test(id)) return { albums: [], more: false };
+    const query = new URLSearchParams({ include_groups: 'album,single', limit: MAX_RESULTS, offset: Math.max(0, Math.floor(offset) || 0) });
+    const body = await read(`/artists/${id}/albums?${query}`);
+    return { albums: (body?.items || []).map(parseAlbum).filter(Boolean), more: Boolean(body?.next) };
+  }
+
+  // The tracks of an album; Spotify leaves the album itself out, so the cover comes from the caller.
+  async function albumTracks(id, cover = '') {
+    if (!SPOTIFY_ID.test(id)) return [];
+    const body = await read(`/albums/${id}/tracks?limit=50`);
+    return (body?.items || []).map((item) => parseTrack({ ...item, album: { images: [{ url: cover }] } })).filter(Boolean);
+  }
+
+  // Starts an artist or an album, in place of what Spotify was playing.
+  async function play(uri) {
+    if (!CONTEXT_URI.test(uri) || !canControl()) return false;
+    const response = await call('/me/player/play', 'PUT', { context_uri: uri });
+    if (response?.status === 404) problem = 'spotify speelt nergens: start eerst een nummer';
+    return Boolean(response?.ok);
   }
 
   // Puts a track in Spotify's own queue. True when Spotify took it.
@@ -193,7 +232,7 @@ function createSpotifyAccount({ folder, safeStorage, openLogin, fetch = globalTh
     return Boolean(response?.ok);
   }
 
-  return { status, connect, nextTrack, upcoming, search, queueTrack, disconnect: () => { cancelLogin(); forget(); problem = ''; return status(); } };
+  return { status, connect, nextTrack, upcoming, queuedUris, search, browse, artistTracks, artistAlbums, albumTracks, play, queueTrack, disconnect: () => { cancelLogin(); forget(); problem = ''; return status(); } };
 }
 
 module.exports = { createSpotifyAccount, challengeFor, parseNext, parseTrack, TRACK_URI };

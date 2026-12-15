@@ -1,0 +1,148 @@
+// The bar that slides out of the logo, with its drop-downs.
+(() => {
+  const CLOSE_AFTER_MS = 10000;
+  // Where the two rings of the logo stop, both with the opening to the right.
+  const RINGS = [{ selector: '.a', target: 146, direction: 1 }, { selector: '.b', target: 32.5, direction: -1 }];
+  const byId = (id) => document.getElementById(id);
+
+  let menu;
+  let logo;
+  let options;
+  let isOpen = false;
+  let drop = null; // 'join', 'info', 'more' or nothing
+  let qrKind = 'join';
+  let closeTimer;
+  let infoTimer;
+
+  function angleOf(element) {
+    const { a, b } = new DOMMatrixReadOnly(getComputedStyle(element).transform);
+    return (Math.atan2(b, a) * 180) / Math.PI;
+  }
+
+  // From wherever the ring is, two extra rounds and then gently to its stop.
+  function swing(ring, from, { target, direction }) {
+    const distance = ((((target - from) * direction) % 360) + 360) % 360;
+    ring.animate([{ transform: `rotate(${from}deg)` }, { transform: `rotate(${from + direction * (distance + 720)}deg)` }],
+      { duration: 1500, easing: 'cubic-bezier(.16, 1, .3, 1)' });
+  }
+
+  function restartTimer() {
+    clearTimeout(closeTimer);
+    if (isOpen) closeTimer = setTimeout(close, CLOSE_AFTER_MS);
+  }
+
+  function setOpen(value) {
+    if (value === isOpen) return;
+    const rings = RINGS.map((ring) => ({ ...ring, element: logo.querySelector(ring.selector) }));
+    const angles = rings.map((ring) => angleOf(ring.element));
+    isOpen = value;
+    menu.classList.toggle('open', isOpen);
+    menu.classList.add('was-open'); // only then there is something to fold away
+    logo.setAttribute('aria-expanded', isOpen);
+    rings.forEach((ring, index) => {
+      ring.element.getAnimations().filter((animation) => !animation.animationName).forEach((animation) => animation.cancel());
+      if (isOpen && !matchMedia('(prefers-reduced-motion: reduce)').matches) swing(ring.element, angles[index], ring);
+    });
+    if (!isOpen) showDrop(null);
+    restartTimer();
+  }
+
+  function close() {
+    setOpen(false);
+  }
+
+  // Escape: first the drop-down, then the bar.
+  function back() {
+    if (drop) showDrop(null);
+    else close();
+  }
+
+  function showDrop(name) {
+    drop = name;
+    byId('menuJoin').hidden = drop !== 'join';
+    byId('menuMore').hidden = drop !== 'more';
+    byId('menuInfo').hidden = drop !== 'info';
+    byId('infoToggle').setAttribute('aria-expanded', drop === 'info');
+    byId('joinToggle').setAttribute('aria-expanded', drop === 'join');
+    byId('moreToggle').setAttribute('aria-expanded', drop === 'more');
+    if (drop === 'join') showQr();
+    clearInterval(infoTimer);
+    if (drop === 'info') {
+      showInfo();
+      infoTimer = setInterval(showInfo, 1000);
+    }
+  }
+
+  // What plays and how, as rows of a label and a value.
+  async function showInfo() {
+    const rows = await options.info();
+    if (drop !== 'info') return;
+    byId('infoList').replaceChildren(...rows.map(([label, value]) => {
+      const row = document.createElement('div');
+      const term = document.createElement('dt');
+      term.textContent = label;
+      const description = document.createElement('dd');
+      description.textContent = value;
+      row.append(term, description);
+      return row;
+    }));
+  }
+
+  async function showQr() {
+    const kind = qrKind;
+    for (const button of menu.querySelectorAll('[data-qr]')) button.setAttribute('aria-pressed', button.dataset.qr === kind);
+    const settings = options.settings();
+    let source = '';
+    let text = '';
+    if (kind === 'wifi') {
+      if (settings.ssid) {
+        source = await options.api.wifiQr();
+        text = `netwerk ${settings.ssid}` + (settings.showPassword && settings.security !== 'open' ? `\nwachtwoord ${settings.password}` : '');
+      } else {
+        text = 'Vul eerst het wifi-netwerk in bij instellingen.';
+      }
+    } else {
+      const link = await options.api.partyJoin('guest');
+      source = link?.qr || '';
+      text = link ? 'Verbind met de wifi en scan de code.' : 'De telefoonserver kon niet starten.';
+    }
+    if (kind !== qrKind) return; // the other tab was chosen in the meantime
+    byId('menuQr').hidden = !source;
+    if (source) byId('menuQr').src = source;
+    byId('menuQrText').textContent = text;
+  }
+
+  function showState({ extra, queued }) {
+    for (const button of menu.querySelectorAll('[data-extra]')) button.setAttribute('aria-pressed', button.dataset.extra === extra);
+    byId('queueCount').textContent = queued;
+    byId('queueCount').hidden = !queued;
+  }
+
+  function showJoin() {
+    setOpen(true);
+    qrKind = 'join';
+    showDrop('join');
+  }
+
+  function attach(given) {
+    options = given;
+    menu = byId('quickMenu');
+    logo = byId('logo');
+    logo.addEventListener('click', () => setOpen(!isOpen));
+    byId('joinToggle').addEventListener('click', () => showDrop(drop === 'join' ? null : 'join'));
+    byId('infoToggle').addEventListener('click', () => showDrop(drop === 'info' ? null : 'info'));
+    byId('moreToggle').addEventListener('click', () => showDrop(drop === 'more' ? null : 'more'));
+    byId('menuFullscreen').addEventListener('click', () => options.api.fullscreen());
+    byId('menuQrLarge').addEventListener('click', () => options.showPage(qrKind));
+    for (const button of menu.querySelectorAll('[data-qr]')) {
+      button.addEventListener('click', () => { qrKind = button.dataset.qr; showQr(); });
+    }
+    for (const button of menu.querySelectorAll('[data-extra]')) {
+      button.addEventListener('click', () => options.setExtra(button.dataset.extra));
+    }
+    addEventListener('pointerdown', (event) => { if (!menu.contains(event.target)) close(); });
+    for (const type of ['pointermove', 'pointerdown', 'keydown']) addEventListener(type, restartTimer);
+  }
+
+  window.quickMenu = { attach, close, back, showState, showJoin, toggle: () => setOpen(!isOpen), get isOpen() { return isOpen; } };
+})();

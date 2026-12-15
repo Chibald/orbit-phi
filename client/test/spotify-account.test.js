@@ -102,3 +102,25 @@ test('when nothing plays anywhere the queue refuses with an explanation', async 
   assert.equal(await account.queueTrack(URI), false);
   assert.match(account.status().problem, /speelt nergens/);
 });
+
+test('an artist or album is started as a whole, and only that', async () => {
+  const calls = [];
+  const account = linked('user-read-playback-state user-modify-playback-state', async (url, options) => { calls.push([url, options.method, options.body]); return answer(204); });
+  const uri = 'spotify:album:2BmuuTWuav0qIsnuqOaCSp';
+  assert.equal(await account.play(uri), true);
+  assert.deepEqual(calls[0], ['https://api.spotify.com/v1/me/player/play', 'PUT', JSON.stringify({ context_uri: uri })]);
+  assert.equal(await account.play(URI), false);
+  assert.equal(await account.play('spotify:album:../me'), false);
+  assert.equal(calls.length, 1);
+});
+
+test('the songs of an artist are only those the artist is on, and albums give their cover to their tracks', async () => {
+  const id = '1'.repeat(22);
+  const account = linked('user-modify-playback-state', async (url) => {
+    if (url.includes('/search')) return answer(200, { tracks: { items: [{ ...item, artists: [{ id, name: 'Sticks' }] }, { ...item, artists: [{ id: 'other', name: 'Sticks tribute' }] }] } });
+    return answer(200, { items: [{ type: 'track', uri: URI, name: 'Lastig', duration_ms: 1000, artists: [{ name: 'Sticks' }] }] });
+  });
+  assert.equal((await account.artistTracks(id, 'Sticks')).length, 1);
+  assert.equal((await account.albumTracks(id, 'https://i.scdn.co/image/a'))[0].cover, 'https://i.scdn.co/image/a');
+  assert.deepEqual(await account.albumTracks('../x'), []);
+});

@@ -1,0 +1,11 @@
+name = "orbit-server"
+main = "src/index.js"
+compatibility_date = "2026-05-01"
+
+[observability]
+enabled = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "orbit"
+database_id = "your-d1-database-id"

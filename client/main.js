@@ -7,7 +7,11 @@ const spotify = require('./lib/spotify');
 const youtube = require('./lib/youtube');
 const genre = require('./lib/genre');
 const createStore = require('./lib/store');
-const { createSpotifyAccount } = require('./lib/spotify-account');
+const { createSpotifyAccount, TRACK_URI } = require('./lib/spotify-account');
+const { mostPlayed } = require('./lib/most-played');
+const { createSpotifyLine } = require('./lib/spotify-line');
+const { createFactsClient } = require('./lib/facts-client');
+const { createLyrics } = require('./lib/lyrics');
 const createProfiles = require('./lib/profiles');
 const { estimateOffset } = require('./lib/sync-estimate');
 const { createWebScreen } = require('./lib/web-screen');
@@ -74,19 +78,40 @@ const toScreen = (channel, value) => mainWindow?.webContents.send(channel, value
 
 let partyServer;
 
+let spotifyLine;
+function lineFor(account) {
+  spotifyLine ||= createSpotifyLine({
+    account,
+    skip: () => spotify.sendCommand('next'),
+    play: () => spotify.sendCommand('play'),
+    changed: (tracks) => toScreen('spotify-line:changed', tracks)
+  });
+  return spotifyLine;
+}
+
 // The list of requests also exists without phones; only startParty opens it to the network.
 function createParty(appStore, account) {
   if (partyServer) return partyServer;
   partyServer = createPartyServer({
     playable: youtubeSearch.playable,
     // Spotify is only searched when orbit may also put the result in its queue.
-    music: { search: async (text) => (account.status().canControl ? account.search(text) : null) },
+    music: {
+      search: async (text) => (account.status().canControl ? account.search(text) : null),
+      browse: async (text) => (account.status().canControl ? account.browse(text) : null),
+      artistTracks: (id, name) => account.artistTracks(id, name),
+      artistAlbums: (id, offset) => account.artistAlbums(id, offset),
+      albumTracks: (id, cover) => account.albumTracks(id, cover)
+    },
     actions: {
       rate: (value) => toScreen('party:command', { type: 'rate', value }),
       nudge: (value) => toScreen('party:command', { type: 'nudge', value }),
-      skip: () => toScreen('party:command', { type: 'skip' })
+      skip: () => toScreen('party:command', { type: 'skip' }),
+      now: (track) => toScreen('party:command', { type: 'now', value: track }),
+      play: (uri) => toScreen('party:command', { type: 'play', value: uri })
     },
-    history: () => appStore.history()
+    ready: () => lineFor(account).list(),
+    history: () => appStore.history(),
+    top: () => mostPlayed(appStore.allHistory())
   });
   partyServer.onChange((list) => toScreen('party:queue', list));
   partyServer.onShare((shown) => toScreen('party:share', shown));
@@ -145,6 +170,12 @@ app.whenReady().then(async () => {
   const origin = await startServer();
 
   const account = createSpotifyAccount({ folder: app.getPath('userData'), safeStorage, openLogin: openSpotifyLogin });
+  const facts = createFactsClient({ folder: app.getPath('userData') });
+  registerHandler('facts:get', (artist, title) => facts.get(artist, title));
+  registerHandler('facts:search', (query) => facts.search(query));
+  registerHandler('facts:hide', (id) => facts.hide(id));
+  const lyrics = createLyrics();
+  registerHandler('lyrics:get', (artist, title, duration) => lyrics(artist, title, duration));
   registerHandler('account:status', () => account.status());
   registerHandler('account:connect', (clientId) => account.connect(clientId));
   registerHandler('account:disconnect', () => account.disconnect());
@@ -204,19 +235,34 @@ app.whenReady().then(async () => {
   // Puts the first request in Spotify's queue, when it is a Spotify track.
   registerHandler('party:handoff', () => withParty(async (server) => {
     const [item] = server.queue.list();
-    if (!item?.uri || !await account.queueTrack(item.uri)) return null;
+    if (!item?.uri || !await lineFor(account).add(item)) return null;
     server.queue.remove(item.id);
     return item;
   }, null));
-  registerHandler('requests:search', (text) => createParty(appStore, account).queue.search(text));
+  const requests = () => createParty(appStore, account).queue;
+  // The search screen: with a Spotify link also artists and albums, otherwise songs from YouTube.
+  registerHandler('catalog:search', async (text) => {
+    const found = account.status().canControl ? await account.browse(text) : null;
+    if (!found) return { songs: await requests().search(text), artists: [], albums: [], best: null };
+    return { songs: requests().remember(found.tracks), artists: found.artists, albums: found.albums, best: found.best };
+  });
+  registerHandler('catalog:artist', async (id, name) => requests().remember(await account.artistTracks(String(id), String(name))));
+  registerHandler('catalog:albums', (id, offset) => account.artistAlbums(String(id), Number(offset)));
+  registerHandler('catalog:album', async (id, cover) => requests().remember(await account.albumTracks(String(id), String(cover || ''))));
+  registerHandler('catalog:top', () => mostPlayed(appStore.allHistory()));
+  registerHandler('account:play', (uri) => account.play(String(uri)));
   registerHandler('requests:add', (id) => createParty(appStore, account).queue.add(String(id), 'de tv'));
   registerHandler('requests:bump', (id) => createParty(appStore, account).queue.bump(id));
   registerHandler('requests:remove', (id) => createParty(appStore, account).queue.remove(id));
   registerHandler('account:upcoming', () => account.upcoming());
+  const toLineTrack = ({ uri, title, by, cover }) => ({ uri: String(uri), title: String(title ?? ''), by: String(by ?? ''), cover: String(cover ?? '') });
+  registerHandler('spotify-line:jump', (track) => (TRACK_URI.test(track?.uri) ? lineFor(account).jump(toLineTrack(track)) : 'refused'));
+  registerHandler('spotify-line:started', (song) => lineFor(account).started({ title: song?.title, artist: song?.artist }));
   registerHandler('party:share-clear', () => withParty((server) => server.clearShare(), null));
   registerHandler('party:take', () => withParty((server) => (server.queue.list()[0]?.uri ? null : server.queue.takeNext()), null));
   registerHandler('party:now', (info) => withParty((server) => server.setNowPlaying(info)));
   registerHandler('fullscreen', (on) => mainWindow.setFullScreen(on === undefined ? !mainWindow.isFullScreen() : on));
+  registerHandler('fullscreen:state', () => mainWindow.isFullScreen());
 
   const isAllowed = (permission, url) => permission === 'media' && url.startsWith(origin);
   session.defaultSession.setPermissionRequestHandler((webContents, permission, done, details) =>
@@ -240,6 +286,8 @@ app.whenReady().then(async () => {
     width: 1280, height: 720, useContentSize: true, backgroundColor: '#151515', autoHideMenuBar: true, title: 'orbit',
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, autoplayPolicy: 'no-user-gesture-required', backgroundThrottling: false }
   });
+  // Also when it changes outside orbit, such as with the green button on a Mac.
+  for (const [event, on] of [['enter-full-screen', true], ['leave-full-screen', false]]) mainWindow.on(event, () => toScreen('window:fullscreen', on));
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https:\/\/(www\.)?youtube\.com\//.test(url)) shell.openExternal(url);
     return { action: 'deny' };

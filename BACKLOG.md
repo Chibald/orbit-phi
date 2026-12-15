@@ -110,7 +110,7 @@ Ontwerp: artifact "orbit — schermontwerp", borden TelPlus*, SpotifyZoek en Wac
 ## Weetjes en gedeelde database (besproken 14 december, nog niet gebouwd)
 
 ### Weetjes over band, album en nummer (akkoord)
-- Kaartje links, met en zonder clip: één weetje tegelijk, ongeveer 10 s, elke 40 s; niet in de eerste
+- Kaartje links, met en zonder clip: één weetje tegelijk, ongeveer 20 s, elke 40 s; niet in de eerste
   seconden en niet tijdens "hierna". Uit te zetten bij de instellingen.
 - Bron: Wikipedia/Wikidata, artiest eerst via MusicBrainz vinden (namen als Korn of Blur zijn dubbelzinnig).
   Ook het juiste nummer- en albumartikel zoeken: alleen op titel mist soms (Basket Case).
@@ -119,6 +119,28 @@ Ontwerp: artifact "orbit — schermontwerp", borden TelPlus*, SpotifyZoek en Wac
 - Eén keer maken per band/album/nummer, bewaren, en voor het volgende nummer vooraf ophalen.
 - Een fout weetje moet te verwijderen zijn. Bronvermelding (Wikipedia, CC BY-SA) op het kaartje.
 - Eerst Haiku toetsen op een handvol bands; eerst een voorbeeld van het kaartje in het schermontwerp.
+
+### Taal
+- Instelbare taal voor de weetjes, standaard Nederlands. Opslaan per taal; een andere taal wordt pas
+  gemaakt als iemand hem gebruikt.
+- Voorlopig alleen de weetjes; de rest van tv en telefoon blijft Nederlands. Wel niet vastzetten: de taal is
+  overal een gegeven (database, opdracht aan Haiku, bron-Wikipedia), en de vaste teksten van het kaartje
+  (kopjes, terugvalzinnen) staan per taal op één plek, zodat Engels later alleen een vertaling is.
+
+### Soorten weetjes en afwisseling (voorstel)
+- Band: ontstaan, de naam, leden en wisselingen, eerder of ernaast gedaan, link met Nederland, prijzen en
+  records, anekdote.
+- Album: opnames en producer, titel en hoes, succes, iets verstopts.
+- Nummer: waar het over gaat of hoe het ontstond, gastmuzikanten en samples, hitlijsten (ook Top 2000),
+  de videoclip, gebruik in film, game of reclame, covers.
+- Elk weetje krijgt niveau (band, album, nummer), soort en taal. Per nummer mengen, niet twee keer
+  dezelfde soort na elkaar, niet herhalen op één avond, minst getoonde eerst. Wat getoond is lokaal bijhouden.
+
+### Vooraf vullen (wens)
+- Een script in `server/` dat 's nachts weetjes maakt voor veel beluisterde artiesten, via de Batch API
+  (halve prijs), met een maximum bedrag per run, hervatbaar en zonder dubbel werk.
+- Artiestenlijst: eigen lijst of afspeellijsten; Spotify "top artiesten" vraagt een extra toestemming
+  (nog nakijken).
 
 ### Gedeelde database: Cloudflare Worker met D1 (akkoord)
 - Bevat bio's, weetjes en clipprofielen (clip, punten, verschuiving). Geen persoonlijke sleutels of wachtwoorden.
@@ -130,3 +152,10 @@ Ontwerp: artifact "orbit — schermontwerp", borden TelPlus*, SpotifyZoek en Wac
   maken krijgt een daglimiet per code en een totale limiet.
 - Kostenrem bij Anthropic: eigen workspace met limiet, automatisch bijkopen uit.
 - Of de vriend zet een eigen Worker met eigen sleutel op en vult zijn eigen adres in.
+
+## Karaoke (gebouwd 14 december)
+- Regels van LRCLIB links naast de clip, meelopend met het nummer (of met de clip als die het geluid geeft).
+  Keuze bij instellingen onder **infopaneel**: weetjes, karaoke of uit.
+- Geen tekst gevonden: korte melding, daarna niets. Teksten alleen live ophalen, niet in de gedeelde database.
+- Nog niet gebouwd: de tekst met de hand bijschuiven; karaoke kiezen vanaf de telefoon van de host;
+  karaoke bij een clip op volledig scherm.

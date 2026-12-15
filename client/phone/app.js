@@ -97,7 +97,8 @@ function showTab(name) {
     else button.removeAttribute('aria-current');
   }
   window.scrollTo(0, 0);
-  if (name === 'history') loadHistory();
+  if (name === 'search') showSearch();
+  if (name === 'list') showList(listTab);
   if (name === 'me' && state) byId('profileName').value = state.me.name;
 }
 
@@ -125,27 +126,49 @@ function renderNow() {
   byId('upNextTitle').textContent = next ? `${next.title} · ${next.by}` : '';
 }
 
-function songRow(song) {
+// The title with the line under it, as in every list.
+function names(title, line) {
+  const box = element('span', 'names');
+  box.append(element('b', '', title), element('span', '', line));
+  return box;
+}
+
+function button(className, text, label, onClick) {
+  const node = element('button', className, text);
+  node.type = 'button';
+  if (label) node.setAttribute('aria-label', label);
+  node.addEventListener('click', onClick);
+  return node;
+}
+
+function queueRow(song) {
   const row = element('li');
-  const info = element('button', 'song');
-  info.append(element('b', '', song.title), element('span', '', `${song.mine ? 'jij' : song.by} · ${duration(song.duration)}`));
-  info.addEventListener('click', () => openSong(song.id));
-  const vote = element('button', 'round');
+  const info = button('song', '', '', () => openSong(song.id));
+  info.append(names(song.title, `${song.mine ? 'jij' : song.by} · ${duration(song.duration)}`));
+  const vote = button('vote', '', `Stem op ${song.title}, ${votesText(song.votes)}`, () => act('/api/vote', { id: song.id }));
   vote.setAttribute('aria-pressed', String(song.voted));
-  vote.setAttribute('aria-label', `Stem op ${song.title}, ${votesText(song.votes)}`);
   vote.append(icon('up'), element('span', '', String(song.votes)));
-  vote.addEventListener('click', () => act('/api/vote', { id: song.id }));
   row.append(thumbnail(song.videoId, song.cover), info, vote);
   return row;
 }
 
+// Spotify has this one already: it can only be started, not voted on or moved.
+function readyRow(track) {
+  const row = element('li');
+  row.append(thumbnail('', track.cover), names(track.title, `${track.by} · staat klaar bij spotify`));
+  if (state.isHost) row.append(button('small', 'nu', `${track.title} nu spelen`, () => ask(track.uri, true)));
+  return row;
+}
+
 function renderQueue() {
-  byId('queue').replaceChildren(...state.queue.map(songRow));
-  byId('listInfo').textContent = state.queue.length
+  const ready = state.ready || [];
+  byId('queue').replaceChildren(...ready.map(readyRow), ...state.queue.map(queueRow));
+  const count = ready.length + state.queue.length;
+  byId('listInfo').textContent = count
     ? 'De meeste stemmen gaan voor. Na het nummer van nu is de lijst aan de beurt.'
-    : 'De lijst is leeg. Zet er iets in met de plusknop.';
-  byId('listCount').hidden = !state.queue.length;
-  byId('listCount').textContent = String(state.queue.length);
+    : 'De lijst is leeg.';
+  byId('listCount').hidden = !count;
+  byId('listCount').textContent = String(count);
   byId('myCount').textContent = `${state.me.pending} van ${state.me.max} nummers van jou staan in de lijst.`;
 }
 
@@ -165,15 +188,13 @@ function renderShare() {
     const row = element('li');
     const info = element('div', 'song');
     info.append(element('b', '', sharer.name), element('span', '', sharer.blocked ? 'geblokkeerd' : 'heeft gedeeld'));
-    const button = element('button', 'close', sharer.blocked ? 'weer toestaan' : 'blokkeer');
-    button.addEventListener('click', () => act('/api/host/block', { id: sharer.id, blocked: !sharer.blocked }));
-    row.append(info, button);
+    row.append(info, button('small secondary', sharer.blocked ? 'weer toestaan' : 'blokkeer', '', () => act('/api/host/block', { id: sharer.id, blocked: !sharer.blocked })));
     return row;
   }));
 }
 
-// ---------- the plus sheet ----------
-const ADD_TITLES = { search: 'toevoegen', site: 'website', photos: 'foto\'s', browse: 'jouw foto\'s' };
+// ---------- the sheet for a website or photos ----------
+const ADD_TITLES = { site: 'website', photos: 'foto\'s', browse: 'jouw foto\'s' };
 const MAX_PHOTOS = 10;
 let photos = []; // small copies of the chosen pictures, as data addresses
 let photoIndex = 0;
@@ -183,7 +204,7 @@ function showAdd(name) {
   byId('addTitle').textContent = ADD_TITLES[name];
 }
 
-function openAdd(name = 'search') {
+function openAdd(name) {
   showAdd(name);
   if (name === 'browse') showPhoto(photoIndex, false);
   byId('addSheet').showModal();
@@ -271,6 +292,7 @@ function apply(next) {
   renderQueue();
   renderSheet();
   renderShare();
+  if (isListChanged()) drawSearch();
 }
 
 async function refresh() {
@@ -320,15 +342,41 @@ async function act(path, body, done) {
   }
 }
 
+// ---------- what was played ----------
+let listTab = 'queue';
+
+function showList(tab) {
+  listTab = tab;
+  const tabs = [...byId('listTabs').querySelectorAll('button')];
+  for (const chip of tabs) chip.setAttribute('aria-pressed', String(chip.dataset.list === tab));
+  byId('listTabs').style.setProperty('--at', tabs.findIndex((chip) => chip.dataset.list === tab));
+  byId('queueView').hidden = tab !== 'queue';
+  byId('playedView').hidden = tab !== 'played';
+  if (tab === 'played') loadHistory();
+}
+
+// The history only knows names, so a song without a video is looked up first.
+async function replay(entry, isNow) {
+  let id = entry.videoId;
+  if (!id) {
+    try {
+      id = (await call('/api/find', { title: entry.title, artist: entry.artist })).song?.id;
+    } catch (error) {
+      return toast(error.message);
+    }
+  }
+  if (!id) return toast(`${entry.title} niet teruggevonden.`);
+  await ask(id, isNow);
+}
+
 async function loadHistory() {
   try {
     const { history: entries } = await call('/api/history');
     byId('historyEmpty').hidden = entries.length > 0;
-    byId('history').replaceChildren(...entries.reverse().map((entry) => {
+    byId('history').replaceChildren(...entries.map((entry) => {
       const row = element('li');
-      const info = element('div', 'song');
-      info.append(element('b', '', entry.title), element('span', '', entry.artist));
-      row.append(element('time', '', new Date(entry.time).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' })), info);
+      const time = new Date(entry.time).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
+      row.append(element('time', '', time), names(entry.title, entry.artist), ...actions(entry.title, (isNow) => replay(entry, isNow)));
       return row;
     }));
   } catch (error) {
@@ -336,32 +384,276 @@ async function loadHistory() {
   }
 }
 
-function resultRow(video) {
-  const row = element('li');
-  const info = element('div', 'song');
-  info.append(element('b', '', video.title), element('span', '', [video.channel, duration(video.duration)].filter(Boolean).join(' · ')));
-  const add = element('button', 'round');
-  add.setAttribute('aria-label', `Zet ${video.title} in de lijst`);
-  add.append(icon('add'));
-  add.addEventListener('click', async () => {
-    add.disabled = true;
-    if (await act('/api/add', { videoId: video.id }, 'Staat in de lijst.')) add.setAttribute('aria-pressed', 'true');
-    else add.disabled = false;
-  });
-  row.append(thumbnail(video.id, video.cover), info, add);
+// ---------- the search screen: songs, artists and albums, with a page for each ----------
+const SEARCH_DELAY_MS = 500;
+const FEW = 4;
+const MAX_RECENT = 6;
+
+let filter = 'all';
+let found = null; // the answer to what is in the field
+let topSongs = [];
+let allTop = false;
+let trail = []; // the artist and album pages on top of the search
+let searches = 0;
+let searchTimer;
+let listed = '';
+
+const query = () => byId('query').value.trim();
+
+function recent() {
+  try { return JSON.parse(storage.get('searches')) || []; } catch { return []; }
+}
+// Only a search someone did something with is worth remembering.
+function keepSearch() {
+  const text = query();
+  if (text.length < 2) return;
+  storage.set('searches', JSON.stringify([text, ...recent().filter((other) => other.toLowerCase() !== text.toLowerCase())].slice(0, MAX_RECENT)));
+}
+
+const listedIds = () => new Set([...(state?.ready || []).map((track) => track.uri), ...(state?.queue || []).map((item) => item.videoId)]);
+// The rows show what is in the list, so they are drawn again when that changes.
+function isListChanged() {
+  const now = [...listedIds()].join() + state?.isHost;
+  if (now === listed) return false;
+  listed = now;
+  return true;
+}
+
+// Puts a song in the list; the host can also start it at once.
+async function ask(id, isNow) {
+  if (isNow) return act('/api/host/now', { videoId: id }, 'Speelt nu op de tv.');
+  return act('/api/add', { videoId: id }, 'Staat in de lijst.');
+}
+
+// "hierna" for everybody, "nu" for the host phone; a second press while it works does nothing.
+function actions(title, run) {
+  const make = (className, text, isNow) => {
+    const node = button(className, text, `${title} ${isNow ? 'nu spelen' : 'hierna'}`, async () => {
+      node.disabled = true;
+      await run(isNow);
+      node.disabled = false;
+    });
+    return node;
+  };
+  return state?.isHost ? [make('small secondary', 'hierna', false), make('small', 'nu', true)] : [make('small', 'hierna', false)];
+}
+
+function heading(text, more, onMore) {
+  const row = element('div', 'find-heading');
+  row.append(element('h3', '', text));
+  if (more) row.append(button('find-more', `${more} ›`, more, onMore));
   return row;
 }
 
-let searches = 0;
-async function searchSongs(text) {
+function list(rows) {
+  const node = element('ol', 'songs');
+  node.append(...rows);
+  return node;
+}
+
+function resultRow(song, { number } = {}) {
+  const row = element('li');
+  if (number) row.append(element('span', 'number', String(number)));
+  else row.append(thumbnail(song.id, song.cover));
+  const line = [number ? '' : song.channel, duration(song.duration)].filter(Boolean).join(' · ');
+  row.append(names(song.title, line));
+  if (listedIds().has(song.id)) row.append(element('span', 'tag', 'in de lijst'));
+  else {
+    row.append(...actions(song.title, (isNow) => {
+      keepSearch();
+      return ask(song.id, isNow);
+    }));
+  }
+  return row;
+}
+
+function cover(item, round) {
+  const image = thumbnail('', item.cover);
+  image.className = round ? 'find-cover round' : 'find-cover';
+  return image;
+}
+
+const albumLine = (album) => [album.kind, album.year].filter(Boolean).join(' · ');
+
+function albumGrid(albums) {
+  const grid = element('div', 'album-grid');
+  grid.append(...albums.map((album) => {
+    const node = button('album', '', `album ${album.title}`, () => openAlbum(album));
+    node.append(cover(album), element('b', '', album.title), element('span', '', albumLine(album)));
+    return node;
+  }));
+  return grid;
+}
+
+function artistCard(artist) {
+  const node = button('artist-card', '', `artiest ${artist.name}`, () => openArtist(artist));
+  node.append(cover(artist, true), names(artist.name, 'artiest · albums en nummers'), element('i', 'arrow', '›'));
+  return node;
+}
+
+function startView() {
+  const parts = [];
+  const searched = recent();
+  if (searched.length) {
+    const pills = element('div', 'recent');
+    pills.append(...searched.map((text) => button('pill', text, `zoek ${text}`, () => {
+      byId('query').value = text;
+      search(text);
+    })));
+    parts.push(heading('net gezocht'), pills);
+  }
+  if (topSongs.length) {
+    parts.push(heading('hier vaak gedraaid', topSongs.length > FEW && !allTop ? 'meer' : '', () => { allTop = true; drawSearch(); }),
+      list((allTop ? topSongs : topSongs.slice(0, FEW)).map((song) => {
+        const row = element('li');
+        row.append(names(song.title, `${song.artist} · ${song.count}× gedraaid`), ...actions(song.title, (isNow) => replay(song, isNow)));
+        return row;
+      })));
+  }
+  return parts;
+}
+
+function resultsView() {
+  if (!found) return [];
+  const { results: songs, artists, albums, best } = found;
+  if (filter === 'songs') return [list(songs.map((song) => resultRow(song)))];
+  if (filter === 'artists') return artists.map(artistCard);
+  if (filter === 'albums') return [albumGrid(albums)];
+  const parts = [];
+  if (best) parts.push(artistCard(best));
+  const few = artists.length || albums.length ? 3 : songs.length;
+  if (songs.length) parts.push(heading('nummers', songs.length > few ? 'alle nummers' : '', () => setFilter('songs')), list(songs.slice(0, few).map((song) => resultRow(song))));
+  if (albums.length) parts.push(heading('albums', albums.length > 3 ? 'alle albums' : '', () => setFilter('albums')), albumGrid(albums.slice(0, 3)));
+  return parts;
+}
+
+// Starting a whole artist or album takes over the music, so only the host phone can.
+function playContext(text, uri) {
+  return button('button', text, '', async () => {
+    keepSearch();
+    await act('/api/host/play', { uri }, 'De tv start het.');
+  });
+}
+
+function pageHead(item, line, round) {
+  const head = element('div', 'find-hero');
+  head.append(cover(item, round), element('h2', '', item.name || item.title), element('p', 'muted', line));
+  return head;
+}
+
+function artistView(view) {
+  const { artist, songs, albums } = view;
+  const parts = [pageHead(artist, 'artiest', true)];
+  if (state?.isHost) parts.push(playContext('speel artiest', artist.uri));
+  if (view.loading) return [...parts, element('p', 'muted', 'laden…')];
+  if (songs.length) {
+    parts.push(heading('nummers', songs.length > FEW && !view.allSongs ? 'meer' : '', () => { view.allSongs = true; drawSearch(); }),
+      list((view.allSongs ? songs : songs.slice(0, FEW)).map((song, index) => resultRow(song, { number: index + 1 }))));
+  }
+  if (albums.length) parts.push(heading('albums en singles', view.more ? 'meer albums' : '', () => moreAlbums(view)), albumGrid(albums));
+  if (!songs.length && !albums.length) parts.push(element('p', 'muted', 'Spotify geeft nu niets over deze artiest.'));
+  return parts;
+}
+
+function albumView(view) {
+  const { album, songs } = view;
+  const parts = [pageHead(album, [album.artist, albumLine(album)].filter(Boolean).join(' · '), false)];
+  if (state?.isHost) parts.push(playContext('speel album', album.uri));
+  if (view.loading) return [...parts, element('p', 'muted', 'laden…')];
+  if (!songs.length) return [...parts, element('p', 'muted', 'Spotify geeft nu geen nummers van dit album.')];
+  return [...parts, list(songs.map((song, index) => resultRow(song, { number: index + 1 })))];
+}
+
+async function openPage(view, path, body) {
+  keepSearch();
+  byId('query').blur();
+  trail.push(view);
+  drawSearch('forward');
+  window.scrollTo(0, 0);
+  try {
+    Object.assign(view, await call(path, body));
+  } catch (error) {
+    toast(error.message);
+  }
+  view.loading = false;
+  if (trail.at(-1) === view) drawSearch('fresh');
+}
+
+const openArtist = (artist) => openPage({ type: 'artist', name: artist.name, artist, songs: [], albums: [], more: false, loading: true },
+  '/api/artist', { id: artist.id, name: artist.name });
+const openAlbum = (album) => openPage({ type: 'album', name: album.title, album, songs: [], loading: true },
+  '/api/album', { id: album.id, cover: album.cover || '' });
+
+async function moreAlbums(view) {
+  if (view.busy) return;
+  view.busy = true;
+  try {
+    const next = await call('/api/albums', { id: view.artist.id, offset: view.albums.length });
+    view.albums = [...view.albums, ...next.albums];
+    view.more = next.more;
+    drawSearch();
+  } catch (error) {
+    toast(error.message);
+  }
+  view.busy = false;
+}
+
+// The new content slides in: from the right going deeper, from the left going back.
+function enter(body, direction) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const from = { forward: 'translateX(32px)', back: 'translateX(-32px)', fresh: 'translateY(12px)' }[direction];
+  const blocks = [...body.children].flatMap((part) => (part.matches('ol, .album-grid') ? [...part.children] : [part]));
+  blocks.forEach((block, index) => block.animate([{ opacity: 0, transform: from }, { opacity: 1, transform: 'none' }],
+    { duration: 320, delay: Math.min(index, 9) * 30, easing: 'cubic-bezier(.16, 1, .3, 1)', fill: 'backwards' }));
+}
+
+function drawSearch(direction) {
+  const view = trail.at(-1);
+  const isStart = !view && query().length < 2;
+  byId('findBack').hidden = !view;
+  if (view) byId('findBack').querySelector('span').textContent = trail.at(-2)?.name || 'zoeken';
+  byId('searchForm').hidden = Boolean(view);
+  byId('searchStatus').hidden = Boolean(view);
+  // Only Spotify has artists and albums to filter on.
+  byId('findFilters').hidden = Boolean(view) || isStart || !(found?.artists.length || found?.albums.length);
+  const chips = [...byId('findFilters').querySelectorAll('button')];
+  for (const chip of chips) chip.setAttribute('aria-pressed', String(chip.dataset.filter === filter));
+  byId('findFilters').style.setProperty('--at', chips.findIndex((chip) => chip.dataset.filter === filter));
+  byId('other').hidden = !isStart;
+  const body = byId('findBody');
+  body.replaceChildren(...(view ? (view.type === 'artist' ? artistView(view) : albumView(view)) : isStart ? startView() : resultsView()));
+  if (direction) enter(body, direction);
+}
+
+function setFilter(value) {
+  filter = value;
+  drawSearch('fresh');
+  window.scrollTo(0, 0);
+}
+
+async function showSearch() {
+  drawSearch();
+  try {
+    topSongs = (await call('/api/top')).top;
+    drawSearch();
+  } catch { /* the screen works without it */ }
+}
+
+async function search(text) {
   const number = ++searches;
   byId('searchStatus').textContent = 'zoeken…';
-  byId('results').replaceChildren();
+  found = null;
+  drawSearch();
   try {
-    const { results } = await call('/api/search', { text });
+    const answer = await call('/api/search', { text });
     if (number !== searches) return;
-    byId('searchStatus').textContent = results.length ? '' : 'Niets gevonden.';
-    byId('results').replaceChildren(...results.map(resultRow));
+    found = answer;
+    if (!answer.artists?.length && !answer.albums?.length) filter = 'all';
+    found.artists ||= [];
+    found.albums ||= [];
+    const empty = !answer.results.length && !found.artists.length && !found.albums.length;
+    byId('searchStatus').textContent = empty ? 'Niets gevonden.' : '';
+    drawSearch('fresh');
   } catch (error) {
     if (error.status === 401) await rejoin();
     if (number === searches) byId('searchStatus').textContent = error.message;
@@ -386,33 +678,45 @@ byId('profileForm').addEventListener('submit', (event) => {
 const isWebAddress = (text) => /^(https?:\/\/|www\.)\S+$/i.test(text) && !/^(https?:\/\/)?(www\.|m\.|music\.)?(youtube\.com|youtu\.be)\//i.test(text);
 byId('searchForm').addEventListener('submit', (event) => {
   event.preventDefault();
-  const text = byId('query').value.trim();
+  const text = query();
   if (!text) return;
   byId('query').blur(); // puts the keyboard away
+  clearTimeout(searchTimer);
   if (isWebAddress(text)) {
     byId('siteUrl').value = text;
-    return showAdd('site');
+    return openAdd('site');
   }
-  searchSongs(text);
+  keepSearch();
+  search(text);
 });
-// The quiet rows make way as soon as somebody searches.
 byId('query').addEventListener('input', () => {
-  const text = byId('query').value.trim();
-  byId('other').hidden = Boolean(text);
-  if (!text) {
-    searches++;
-    byId('results').replaceChildren();
-    byId('searchStatus').textContent = '';
-  }
+  clearTimeout(searchTimer);
+  const text = query();
+  searches++;
+  found = null;
+  byId('searchStatus').textContent = '';
+  drawSearch();
+  // Addresses wait for the enter key; half a link is no search.
+  if (text.length >= 2 && !/^(https?:|www\.)/i.test(text)) searchTimer = setTimeout(() => search(text), SEARCH_DELAY_MS);
 });
-for (const button of document.querySelectorAll('[data-other]')) {
-  button.addEventListener('click', () => {
-    if (button.dataset.other !== 'link') return showAdd(button.dataset.other);
+byId('findBack').addEventListener('click', () => {
+  trail.pop();
+  drawSearch('back');
+});
+for (const chip of byId('findFilters').querySelectorAll('button')) chip.addEventListener('click', () => setFilter(chip.dataset.filter));
+for (const chip of byId('listTabs').querySelectorAll('button')) chip.addEventListener('click', () => showList(chip.dataset.list));
+byId('listSearch').addEventListener('click', () => {
+  showTab('search');
+  byId('query').focus();
+});
+for (const other of document.querySelectorAll('[data-other]')) {
+  other.addEventListener('click', () => {
+    if (other.dataset.other !== 'link') return openAdd(other.dataset.other);
     byId('query').placeholder = 'plak je youtube-link';
+    window.scrollTo(0, 0);
     byId('query').focus();
   });
 }
-for (const button of document.querySelectorAll('[data-back]')) button.addEventListener('click', () => showAdd('search'));
 byId('siteForm').addEventListener('submit', async (event) => {
   event.preventDefault();
   byId('siteError').textContent = '';
@@ -458,8 +762,10 @@ for (const dialog of document.querySelectorAll('dialog')) {
   });
 }
 for (const button of document.querySelectorAll('[data-close]')) button.addEventListener('click', () => button.closest('dialog').close());
-byId('openAdd').addEventListener('click', () => openAdd());
-byId('upNext').addEventListener('click', () => showTab('list'));
+byId('upNext').addEventListener('click', () => {
+  listTab = 'queue';
+  showTab('list');
+});
 byId('songVote').addEventListener('click', () => act('/api/vote', { id: sheetSong }));
 byId('songRemove').addEventListener('click', async () => {
   const button = byId('songRemove');

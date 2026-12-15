@@ -14,8 +14,6 @@
   <symbol id="logo-mark" viewBox="0 0 64 64"><g fill="none" stroke="#eeeaf0" stroke-width="5" stroke-linecap="round"><path d="M32 6 A26 26 0 1 1 8 42"/><path d="M32 18 A14 14 0 1 0 45 38"/></g><circle cx="32" cy="32" r="6" fill="#ea4c36"/></symbol>
   <symbol id="icon-now" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm-2 5 6 4-6 4z"/></symbol>
   <symbol id="icon-list" viewBox="0 0 24 24"><path d="M4 6h16v2H4zM4 11h16v2H4zM4 16h10v2H4z"/></symbol>
-  <symbol id="icon-add" viewBox="0 0 24 24"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></symbol>
-  <symbol id="icon-history" viewBox="0 0 24 24"><path d="M13 3a9 9 0 0 0-9 9H1l4 4 4-4H6a7 7 0 1 1 2 5l-1.400 1.400A9 9 0 1 0 13 3zm-1 5v5l4 2.400.8-1.300-3.300-2V8z"/></symbol>
   <symbol id="icon-me" viewBox="0 0 24 24"><path d="M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm0 10c-4 0-8 2-8 5v1h16v-1c0-3-4-5-8-5z"/></symbol>
   <symbol id="icon-link" viewBox="0 0 24 24"><path d="M3 5h18v14H3zm2 2v10h14V7zm5 2 5 3-5 3z"/></symbol>
   <symbol id="icon-web" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c-6 6-6 12 0 18 6-6 6-12 0-18z"/></symbol>
@@ -23,6 +21,7 @@
   <symbol id="icon-up" viewBox="0 0 24 24"><path d="m12 7 7 8H5z"/></symbol>
   <symbol id="icon-thumb-up" viewBox="0 0 24 24"><path d="M2 10h4v11H2zM8 10l5-8c2 0 2.500 1.500 2 3.500L14 9h6c1.500 0 2.300 1.200 2 2.500l-2 8c-.3 1-1 1.500-2 1.500H8z"/></symbol>
   <symbol id="icon-thumb-down" viewBox="0 0 24 24"><path d="M2 3h4v11H2zM8 14l5 8c2 0 2.500-1.500 2-3.500L14 15h6c1.500 0 2.300-1.200 2-2.500l-2-8c-.3-1-1-1.500-2-1.500H8z"/></symbol>
+  <symbol id="icon-search" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" d="M10.500 4a6.500 6.500 0 1 0 0 13 6.500 6.500 0 0 0 0-13zM15.500 15.500 21 21"/></symbol>
 </svg>
 
 <main id="join" hidden>
@@ -39,15 +38,16 @@
 
 <div id="app" hidden>
   <header class="top">
-    <svg aria-hidden="true"><use href="#logo-mark"/></svg>
-    <span class="brand">orbit</span>
-    <span id="hostBadge" class="badge" hidden>hoofdtelefoon</span>
+    <div class="bar">
+      <svg aria-hidden="true"><use href="#logo-mark"/></svg>
+      <span class="brand">orbit</span>
+      <span id="hostBadge" class="badge" hidden>hoofdtelefoon</span>
+    </div>
   </header>
   <p id="offline" role="status" hidden>geen verbinding met orbit</p>
 
   <main>
     <section class="view" data-view="now">
-      <h1>nu</h1>
       <div class="art"><svg aria-hidden="true"><use href="#logo-mark"/></svg><img id="cover" alt="" hidden></div>
       <h2 id="title"></h2>
       <p id="artist"></p>
@@ -81,20 +81,51 @@
       <button id="upNext" class="card up-next" hidden><span class="muted">hierna</span><b id="upNextTitle"></b></button>
     </section>
 
-    <section class="view" data-view="list" hidden>
-      <h1>afspeellijst</h1>
-      <p class="muted" id="listInfo"></p>
-      <ol id="queue" class="songs"></ol>
+    <section class="view" data-view="search" hidden>
+      <div class="find-head">
+        <button type="button" class="back" id="findBack" hidden><i>‹</i><span></span></button>
+        <form id="searchForm" role="search">
+          <svg aria-hidden="true"><use href="#icon-search"/></svg>
+          <input id="query" type="search" maxlength="2000" placeholder="nummer, artiest of album" aria-label="Zoek een nummer, artiest of album, of plak een link" enterkeyhint="search" autocomplete="off">
+        </form>
+        <div id="findFilters" class="segments" hidden>
+          <button type="button" data-filter="all" aria-pressed="true">alles</button>
+          <button type="button" data-filter="songs">nummers</button>
+          <button type="button" data-filter="artists">artiesten</button>
+          <button type="button" data-filter="albums">albums</button>
+        </div>
+        <p class="muted" id="searchStatus" role="status"></p>
+      </div>
+      <div id="findBody"></div>
+      <div id="other">
+        <h3>iets anders</h3>
+        <ul class="songs">
+          <li><button type="button" class="other-row" data-other="link"><svg aria-hidden="true"><use href="#icon-link"/></svg><span class="names"><b>youtube-link</b><span>plak een link om in de lijst te zetten</span></span></button></li>
+          <li><button type="button" class="other-row" data-other="site"><svg aria-hidden="true"><use href="#icon-web"/></svg><span class="names"><b>website</b><span>opent meteen op de tv</span></span></button></li>
+          <li><button type="button" class="other-row" data-other="photos"><svg aria-hidden="true"><use href="#icon-photos"/></svg><span class="names"><b>foto's</b><span>een paar, om samen te bekijken</span></span></button></li>
+        </ul>
+        <p class="muted" id="shareOff" hidden>Delen op de tv staat nu uit.</p>
+      </div>
     </section>
 
-    <section class="view" data-view="history" hidden>
-      <h1>vanavond</h1>
-      <p class="muted" id="historyEmpty" hidden>Nog niets gespeeld.</p>
-      <ol id="history" class="songs"></ol>
+    <section class="view" data-view="list" hidden>
+      <div id="listTabs" class="segments">
+        <button type="button" data-list="queue" aria-pressed="true">hierna</button>
+        <button type="button" data-list="played">gespeeld</button>
+      </div>
+      <div id="queueView">
+        <p class="muted" id="listInfo"></p>
+        <ol id="queue" class="songs"></ol>
+        <button type="button" class="button secondary" id="listSearch">zoek een nummer</button>
+      </div>
+      <div id="playedView" hidden>
+        <p class="muted" id="historyEmpty" hidden>Nog niets gespeeld.</p>
+        <ol id="history" class="songs"></ol>
+      </div>
     </section>
 
     <section class="view" data-view="me" hidden>
-      <h1>ik</h1>
+      <h3>jij</h3>
       <form id="profileForm" class="card">
         <label for="profileName">jouw naam</label>
         <input id="profileName" maxlength="24" autocomplete="nickname" required>
@@ -108,41 +139,22 @@
   <p id="toast" role="status" hidden></p>
 
   <nav aria-label="Onderdelen">
-    <button data-tab="now" aria-current="page"><svg aria-hidden="true"><use href="#icon-now"/></svg>nu</button>
-    <button data-tab="list"><svg aria-hidden="true"><use href="#icon-list"/></svg>lijst<span id="listCount" class="count" hidden></span></button>
-    <button id="openAdd" class="add" aria-label="Nummer toevoegen"><svg aria-hidden="true"><use href="#icon-add"/></svg></button>
-    <button data-tab="history"><svg aria-hidden="true"><use href="#icon-history"/></svg>vanavond</button>
-    <button data-tab="me"><svg aria-hidden="true"><use href="#icon-me"/></svg>ik</button>
+    <button type="button" data-tab="now" aria-current="page"><svg aria-hidden="true"><use href="#icon-now"/></svg>nu</button>
+    <button type="button" data-tab="search"><svg aria-hidden="true"><use href="#icon-search"/></svg>zoek</button>
+    <button type="button" data-tab="list"><svg aria-hidden="true"><use href="#icon-list"/></svg>lijst<span id="listCount" class="count" hidden></span></button>
+    <button type="button" data-tab="me"><svg aria-hidden="true"><use href="#icon-me"/></svg>ik</button>
   </nav>
 
-  <dialog id="addSheet" class="sheet tall" aria-label="Toevoegen">
-    <div class="sheet-head"><h2 id="addTitle">toevoegen</h2><button class="close" data-close>sluit</button></div>
+  <dialog id="addSheet" class="sheet" aria-label="Op de tv zetten">
+    <div class="sheet-head"><h2 id="addTitle">website</h2><button class="close" data-close>sluit</button></div>
 
-    <div class="add-view" data-add="search">
-      <form id="searchForm">
-        <input id="query" type="search" maxlength="2000" placeholder="nummer of artiest" aria-label="Zoek een nummer of plak een link" enterkeyhint="search" autocomplete="off" autofocus>
-        <button class="button" type="submit">zoek</button>
-      </form>
-      <p class="muted" id="searchStatus" role="status"></p>
-      <ol id="results" class="songs"></ol>
-      <div id="other">
-        <h3 class="other-title">iets anders</h3>
-        <ul class="songs">
-          <li><button class="other-row" data-other="link"><svg aria-hidden="true"><use href="#icon-link"/></svg><span><b>youtube-link</b><span>plak een link om in de lijst te zetten</span></span></button></li>
-          <li><button class="other-row" data-other="site"><svg aria-hidden="true"><use href="#icon-web"/></svg><span><b>website</b><span>opent meteen op tv</span></span></button></li>
-          <li><button class="other-row" data-other="photos"><svg aria-hidden="true"><use href="#icon-photos"/></svg><span><b>foto's</b><span>een paar, om samen te bekijken</span></span></button></li>
-        </ul>
-        <p class="muted" id="shareOff" hidden>Delen op de tv staat nu uit.</p>
-      </div>
-    </div>
-
-    <form class="add-view" data-add="site" id="siteForm" hidden>
+    <form class="add-view" data-add="site" id="siteForm">
       <label for="siteUrl">webadres</label>
       <input id="siteUrl" type="url" maxlength="2000" placeholder="plak hier het adres" autocomplete="off">
       <p class="muted">De pagina opent meteen op de tv, met je naam erbij. De muziek speelt door.</p>
       <p class="error" id="siteError" role="alert"></p>
       <button class="button" type="submit">laat zien op tv</button>
-      <button class="button secondary" type="button" data-back>terug</button>
+      
     </form>
 
     <div class="add-view" data-add="photos" hidden>
@@ -150,7 +162,7 @@
       <label class="button" for="photoFiles">kies foto's</label>
       <input id="photoFiles" class="visually-hidden" type="file" accept="image/*" multiple>
       <p class="muted" id="photoStatus" role="status"></p>
-      <button class="button secondary" type="button" data-back>terug</button>
+      
     </div>
 
     <div class="add-view" data-add="browse" hidden>
