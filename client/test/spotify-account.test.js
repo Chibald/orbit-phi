@@ -124,3 +124,28 @@ test('the songs of an artist are only those the artist is on, and albums give th
   assert.equal((await account.albumTracks(id, 'https://i.scdn.co/image/a'))[0].cover, 'https://i.scdn.co/image/a');
   assert.deepEqual(await account.albumTracks('../x'), []);
 });
+
+test('playlists are only read with permission, and a refusal for one does not stop the rest', async () => {
+  const id = 'p'.repeat(22);
+  const fetchApi = async (url) => {
+    if (url.includes('/me/playlists')) return answer(200, { items: [{ id, name: 'avond', items: { total: 2 } }, null], next: null });
+    if (url.includes(`/playlists/${id}/items`)) return answer(200, { items: [{ item }, { item: null }], next: null });
+    if (url.includes('/playlists/')) return answer(403, {});
+    return answer(200, queued);
+  };
+  const old = linked('user-modify-playback-state', fetchApi);
+  assert.equal(old.status().canReadPlaylists, false);
+  assert.equal(await old.playlists(), null);
+  const account = linked('user-modify-playback-state playlist-read-private', fetchApi);
+  assert.deepEqual(await account.playlists(), [{ id, name: 'avond', count: 2 }]);
+  assert.equal((await account.playlistTracks(id))[0].title, 'Lastig');
+  assert.deepEqual(await account.playlistTracks('q'.repeat(22)), []);
+  assert.equal((await account.nextTrack()).title, 'Kepler');
+});
+
+test('songs of an artist by name are only by exactly that artist', async () => {
+  const account = linked('user-modify-playback-state', async () => answer(200, { tracks: { items: [
+    { ...item, artists: [{ name: 'The Offspring' }] }, { ...item, artists: [{ name: 'Offspring Tribute Band' }] }
+  ] } }));
+  assert.equal((await account.tracksByArtist('Offspring', () => 0)).length, 1);
+});

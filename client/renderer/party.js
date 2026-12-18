@@ -7,6 +7,11 @@ const party = {
   since: 0,
   lastSent: '',
   line: [], // what waits in Spotify's own queue
+  suggestions: [], // what the autopilot has ready
+  // The suggestion that plays next: only when nobody asked for anything.
+  suggestion() {
+    return !this.line.length && !this.items.length ? this.suggestions[0] : undefined;
+  },
   jumping: false, // while orbit skips Spotify to a chosen track
   handedFor: '',
 
@@ -14,7 +19,7 @@ const party = {
   async handOver(moment) {
     if (this.handedFor === moment) return null;
     this.handedFor = moment;
-    const item = await api.partyHandoff();
+    const item = this.items.length ? await api.partyHandoff() : await api.autopilotHandoff();
     if (!item) return null;
     debugScreen.log(`in de spotify-wachtrij: ${item.title} (${item.by})`);
     return item;
@@ -22,7 +27,7 @@ const party = {
 
   handToSpotify() {
     const state = current.spotify;
-    if (this.item || this.jumping || useDemo || !state?.playing || !this.items[0]?.uri || this.line.length) return Promise.resolve(null);
+    if (this.item || this.jumping || useDemo || !state?.playing || !(this.items[0]?.uri || this.suggestion()) || this.line.length) return Promise.resolve(null);
     const left = state.duration - window.clipSync.livePosition(state, performance.now());
     return left > 0 && left <= HANDOVER_BEFORE_END_SECONDS ? this.handOver(current.key) : Promise.resolve(null);
   },
@@ -62,8 +67,9 @@ const party = {
     if (this.jumping) return true;
     // Already in Spotify's queue: skipping there is enough.
     if (!this.item && this.line.length) return this.jump(this.line[0]);
-    if (this.items[0]?.uri) {
-      const item = await this.handOver(`skip ${this.items[0].id}`);
+    const due = this.items[0]?.uri ? this.items[0].id : !this.item && this.suggestion()?.uri;
+    if (due) {
+      const item = await this.handOver(`skip ${due}`);
       if (item) return this.jump(item);
     }
     if (!this.item) return this.startNext();
@@ -144,6 +150,18 @@ const party = {
   }
 };
 
+// Only now: it answers as soon as the scripts give it a moment, and needs the party.
+window.styleScreen.attach({
+  close: () => showPage(null),
+  changed(view) {
+    party.suggestions = view.suggestions;
+    window.requestScreens.setAutopilot(view);
+    const mood = view.styles.find((style) => style.id === view.active)?.mood || '';
+    if (mood === styleMood) return;
+    styleMood = mood;
+    showMood();
+  }
+});
 api.onPartyQueue((items) => { party.items = items; });
 api.onLine((tracks) => { party.line = tracks; });
 window.requestScreens.nowPlaying = () => (party.item ? { title: party.item.title, artist: `aangevraagd door ${party.item.by}`, source: 'youtube' } : current.spotify);

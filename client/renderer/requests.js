@@ -56,6 +56,8 @@ window.requestScreens = (() => {
   }
 
   let ready = []; // what already waits in Spotify's own queue
+  let suggested = []; // what the autopilot has ready
+  let styleName = '';
   const isListed = (song) => ready.some((track) => track.uri === song.id) || items.some((item) => (item.uri || item.videoId) === song.id);
 
   async function add(song, isNow) {
@@ -116,6 +118,19 @@ window.requestScreens = (() => {
     return row;
   }
 
+  // A song of the style of the evening; anything asked for goes before it.
+  function suggestionRow(track, number) {
+    const row = element('li', 'suggestion');
+    row.append(element('span', 'number', String(number)), picture(track), names(track.title, `${track.artist} · stijl ${styleName}`, 'spotify'),
+      element('span', 'tag', 'autopiloot'),
+      nowButton(track.title, async () => {
+        await playTrack(track);
+        await api.autopilotRemove(track.uri);
+      }),
+      button('button secondary small icon', '✕', `${track.title} niet spelen`, () => api.autopilotRemove(track.uri)));
+    return row;
+  }
+
   function itemRow(item, index) {
     const row = element('li');
     row.append(element('span', 'number', String(index + 1)), picture(item), names(item.title, item.channel || ''),
@@ -172,15 +187,22 @@ window.requestScreens = (() => {
       const row = element('li');
       row.append(picture(item), names(item.title, item.by, sourceOf(item)), nowButton(item.title, () => playItem(item)));
       return row;
+    }), ...suggested.slice(0, Math.max(0, 5 - ready.length - items.length)).map((track) => {
+      const row = element('li', 'suggestion');
+      row.append(picture(track), names(track.title, `autopiloot · ${track.artist}`, 'spotify'), nowButton(track.title, () => playTrack(track)));
+      return row;
     }));
     const count = ready.length + items.length;
-    byId('findEmpty').hidden = count > 0;
+    byId('findEmpty').hidden = count > 0 || suggested.length > 0;
     byId('openListCount').hidden = !count;
     byId('openListCount').textContent = count;
     byId('findCount').hidden = !count;
     byId('findCount').textContent = count;
-    byId('requestList').replaceChildren(...ready.map(readyRow), ...items.map(itemRow));
-    byId('requestEmpty').hidden = count > 0;
+    byId('requestList').replaceChildren(...ready.map(readyRow), ...items.map(itemRow),
+      ...suggested.map((track, index) => suggestionRow(track, count + index + 1)));
+    byId('requestEmpty').hidden = count > 0 || suggested.length > 0;
+    byId('autopilotName').textContent = `autopiloot: ${styleName}`;
+    for (const id of ['autopilotName', 'autopilotTurn', 'autopilotRefresh']) byId(id).hidden = !styleName;
   }
 
   // The song that plays now stands above what comes after it.
@@ -203,7 +225,8 @@ window.requestScreens = (() => {
 
   // What Spotify plays after the requests, on both screens.
   async function showLater() {
-    const later = await api.upcomingTracks().catch(() => []);
+    // With the autopilot on, Spotify's own list does not get a turn.
+    const later = styleName ? [] : await api.upcomingTracks().catch(() => []);
     for (const [list, title] of [['findLater', 'findLaterTitle'], ['requestLater', 'requestLaterTitle']]) {
       byId(list).replaceChildren(...later.filter((track) => !ready.some((other) => other.uri === track.uri)).map((track) => {
         const row = element('li');
@@ -219,6 +242,17 @@ window.requestScreens = (() => {
     showNow();
     if (!byId('find').hidden || !byId('requests').hidden) showLater();
   };
+
+  // The style screen tells what the autopilot has ready.
+  screens.setAutopilot = (view) => {
+    const name = view.styles.find((style) => style.id === view.active)?.name || '';
+    const isOtherStyle = name !== styleName;
+    styleName = name;
+    suggested = view.suggestions;
+    render();
+    if (isOtherStyle) screens.trackChanged();
+  };
+  byId('autopilotRefresh').addEventListener('click', () => api.autopilotRefresh());
 
   api.onLine((tracks) => {
     ready = tracks;

@@ -9,7 +9,7 @@
   let logo;
   let options;
   let isOpen = false;
-  let drop = null; // 'join', 'info', 'view', 'visuals', 'more' or nothing
+  let drop = null; // 'join', 'info', 'view', 'visuals', 'style', 'more' or nothing
   let qrKind = 'join';
   let closeTimer;
   let infoTimer;
@@ -31,8 +31,36 @@
     if (isOpen) closeTimer = setTimeout(close, CLOSE_AFTER_MS);
   }
 
+  const DROPS = { join: 'menuJoin', more: 'menuMore', info: 'menuInfo', view: 'menuView', visuals: 'menuVisuals', style: 'menuStyle' };
+  let isRetracting = false;
+
+  // An open drop-down folds up into the bar first; only then the bar itself folds away.
   function setOpen(value) {
     if (value === isOpen) return;
+    const hanging = drop && byId(DROPS[drop]);
+    if (!value && hanging && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      if (isRetracting) return;
+      isRetracting = true;
+      clearTimeout(closeTimer);
+      hanging.classList.add('leaving');
+      const name = drop;
+      let isDone = false;
+      const finish = () => {
+        if (isDone) return;
+        isDone = true;
+        isRetracting = false;
+        hanging.classList.remove('leaving');
+        if (drop === name) applyOpen(false);
+        else restartTimer(); // another drop-down or Escape came in the meantime: the bar stays
+      };
+      hanging.addEventListener('animationend', finish, { once: true });
+      setTimeout(finish, 700); // in case the animation never ends, for example in a hidden window
+      return;
+    }
+    applyOpen(value);
+  }
+
+  function applyOpen(value) {
     const rings = RINGS.map((ring) => ({ ...ring, element: logo.querySelector(ring.selector) }));
     const angles = rings.map((ring) => angleOf(ring.element));
     isOpen = value;
@@ -64,6 +92,8 @@
     byId('menuInfo').hidden = drop !== 'info';
     byId('menuView').hidden = drop !== 'view';
     byId('menuVisuals').hidden = drop !== 'visuals';
+    byId('menuStyle').hidden = drop !== 'style';
+    byId('styleToggle').setAttribute('aria-expanded', drop === 'style');
     byId('visualsToggle').setAttribute('aria-expanded', drop === 'visuals');
     byId('viewToggle').setAttribute('aria-expanded', drop === 'view');
     byId('infoToggle').setAttribute('aria-expanded', drop === 'info');
@@ -147,6 +177,7 @@
     byId('infoToggle').addEventListener('click', () => showDrop(drop === 'info' ? null : 'info'));
     byId('visualsToggle').addEventListener('click', () => showDrop(drop === 'visuals' ? null : 'visuals'));
     for (const button of menu.querySelectorAll('[data-visual]')) button.addEventListener('click', () => options.toggleVisual(button.dataset.visual));
+    byId('styleToggle').addEventListener('click', () => showDrop(drop === 'style' ? null : 'style'));
     byId('viewToggle').addEventListener('click', () => showDrop(drop === 'view' ? null : 'view'));
     byId('moreToggle').addEventListener('click', () => showDrop(drop === 'more' ? null : 'more'));
     byId('menuFullscreen').addEventListener('click', () => options.api.fullscreen());

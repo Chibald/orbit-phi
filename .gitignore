@@ -11,3 +11,4 @@ spotify-account.json
 
 # listening history and generated seed data stay local
 server/seed/data/
+dist/

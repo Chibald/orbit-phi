@@ -8,7 +8,9 @@ const { parseTrack, parseArtist, parseAlbum, bestArtist, TRACK_URI, CONTEXT_URI,
 
 const PORT = 8898;
 const CONTROL_SCOPE = 'user-modify-playback-state';
-const SCOPE = `user-read-playback-state ${CONTROL_SCOPE}`;
+const PLAYLIST_SCOPE = 'playlist-read-private';
+// Only reading: orbit never changes a playlist.
+const SCOPE = `user-read-playback-state ${CONTROL_SCOPE} ${PLAYLIST_SCOPE} playlist-read-collaborative`;
 const AUTHORIZE_URL = 'https://accounts.spotify.com/authorize';
 const TOKEN_URL = 'https://accounts.spotify.com/api/token';
 const API_URL = 'https://api.spotify.com/v1';
@@ -16,7 +18,9 @@ const LOGIN_TIMEOUT_MS = 5 * 60 * 1000;
 const REFUSED_PAUSE_MS = 10 * 60 * 1000;
 const MAX_RESULTS = 10; // the most Spotify gives a personal app
 const MAX_UPCOMING = 5;
+const MAX_PLAYLIST_PAGES = 3; // of 50 lists or tracks each
 
+const plainName = (text) => String(text ?? '').normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().replace(/^the /, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const challengeFor = (verifier) => crypto.createHash('sha256').update(verifier).digest('base64url');
 
 // The first song of the queue, named the way the players on the computer name it.
@@ -61,7 +65,9 @@ function createSpotifyAccount({ folder, safeStorage, openLogin, fetch = globalTh
   };
 
   const canControl = () => Boolean(load().refreshToken) && load().scope.split(' ').includes(CONTROL_SCOPE);
-  const status = () => ({ clientId: load().clientId, connected: Boolean(load().refreshToken), canControl: canControl(), redirectUri: redirectUri(), problem });
+  const canReadPlaylists = () => Boolean(load().refreshToken) && load().scope.split(' ').includes(PLAYLIST_SCOPE);
+  const status = () => ({ clientId: load().clientId, connected: Boolean(load().refreshToken), canControl: canControl(),
+    canReadPlaylists: canReadPlaylists(), redirectUri: redirectUri(), problem });
 
   function forget() {
     load().refreshToken = '';
@@ -113,7 +119,8 @@ function createSpotifyAccount({ folder, safeStorage, openLogin, fetch = globalTh
     const id = String(clientId || '').trim();
     if (!/^[0-9a-f]{32}$/i.test(id)) return { ...status(), problem: 'een client id is 32 tekens (cijfers en a t/m f)' };
     cancelLogin();
-    forget();
+    // Linking the same app again keeps the old link until the new one is there.
+    if (id !== load().clientId) forget();
     load().clientId = id;
     store();
     problem = '';
@@ -134,7 +141,8 @@ function createSpotifyAccount({ folder, safeStorage, openLogin, fetch = globalTh
   }
 
   // One call to the Web API; null when there is no answer to use.
-  async function call(route, method = 'GET', body, isRetry = false) {
+  // isOptional: a refusal is about this one thing, so the rest goes on.
+  async function call(route, method = 'GET', body, isRetry = false, isOptional = false) {
     const { clientId, refreshToken } = load();
     if (!refreshToken || now() < blockedUntil) return null;
     if (!access || now() >= access.until) {
@@ -155,9 +163,9 @@ function createSpotifyAccount({ folder, safeStorage, openLogin, fetch = globalTh
         ...(body && { body: JSON.stringify(body) })
       });
     } catch { return null; }
-    if (response.status === 401 && !isRetry) { access = null; return call(route, method, body, true); }
+    if (response.status === 401 && !isRetry) { access = null; return call(route, method, body, true, isOptional); }
     if (response.status === 429) blockedUntil = now() + (Number(response.headers.get('retry-after')) || 30) * 1000;
-    if (response.status === 403) {
+    if (response.status === 403 && !isOptional) {
       blockedUntil = now() + REFUSED_PAUSE_MS;
       problem = 'spotify weigert: Premium nodig, en je account moet bij de app staan';
     }
@@ -165,8 +173,8 @@ function createSpotifyAccount({ folder, safeStorage, openLogin, fetch = globalTh
     return response;
   }
 
-  async function read(route) {
-    const response = await call(route);
+  async function read(route, isOptional = false) {
+    const response = await call(route, 'GET', undefined, false, isOptional);
     if (response?.status !== 200) return null; // 204: nothing is playing
     return response.json().catch(() => null);
   }
@@ -209,6 +217,46 @@ function createSpotifyAccount({ folder, safeStorage, openLogin, fetch = globalTh
     return { albums: (body?.items || []).map(parseAlbum).filter(Boolean), more: Boolean(body?.next) };
   }
 
+  // Songs by exactly this artist, from a random page so it is not always the same ten.
+  async function tracksByArtist(name, random = Math.random) {
+    const q = `artist:"${String(name).replace(/"/g, '').slice(0, 80)}"`;
+    const wanted = plainName(name);
+    const at = async (offset) => {
+      const body = await read(`/search?${new URLSearchParams({ type: 'track', limit: MAX_RESULTS, offset, q })}`);
+      return (body?.tracks?.items || []).filter((item) => item?.artists?.some((artist) => plainName(artist.name) === wanted)).map(parseTrack).filter(Boolean);
+    };
+    const offset = Math.floor(random() * 3) * MAX_RESULTS;
+    const found = await at(offset);
+    return found.length || !offset ? found : at(0);
+  }
+
+  // Every page of a list; Spotify gives 50 at a time.
+  async function pages(route) {
+    const items = [];
+    for (let page = 0; page < MAX_PLAYLIST_PAGES; page++) {
+      const body = await read(`${route}?limit=50&offset=${page * 50}`, true);
+      if (!body) return page ? items : null;
+      items.push(...(body.items || []));
+      if (!body.next) break;
+    }
+    return items;
+  }
+
+  // The user's own and followed playlists; null when Spotify does not give them.
+  async function playlists() {
+    if (!canReadPlaylists()) return null;
+    const items = await pages('/me/playlists');
+    return items && items.filter((item) => SPOTIFY_ID.test(item?.id) && item.name)
+      .map((item) => ({ id: item.id, name: item.name, count: item.items?.total ?? item.tracks?.total ?? 0 }));
+  }
+
+  // Spotify only gives the songs of playlists you made or work on; others come back empty.
+  async function playlistTracks(id) {
+    if (!SPOTIFY_ID.test(id) || !canReadPlaylists()) return [];
+    const items = await pages(`/playlists/${id}/items`);
+    return (items || []).map((entry) => parseTrack(entry?.item ?? entry?.track)).filter(Boolean);
+  }
+
   // The tracks of an album; Spotify leaves the album itself out, so the cover comes from the caller.
   async function albumTracks(id, cover = '') {
     if (!SPOTIFY_ID.test(id)) return [];
@@ -232,7 +280,7 @@ function createSpotifyAccount({ folder, safeStorage, openLogin, fetch = globalTh
     return Boolean(response?.ok);
   }
 
-  return { status, connect, nextTrack, upcoming, queuedUris, search, browse, artistTracks, artistAlbums, albumTracks, play, queueTrack, disconnect: () => { cancelLogin(); forget(); problem = ''; return status(); } };
+  return { status, connect, nextTrack, upcoming, queuedUris, search, browse, artistTracks, tracksByArtist, playlists, playlistTracks, artistAlbums, albumTracks, play, queueTrack, disconnect: () => { cancelLogin(); forget(); problem = ''; return status(); } };
 }
 
 module.exports = { createSpotifyAccount, challengeFor, parseNext, parseTrack, TRACK_URI };

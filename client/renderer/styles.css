@@ -6,8 +6,8 @@ body { margin: 0; overflow: hidden; background: var(--bg); color: var(--text); f
 #stage { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; transform-origin: 0 0; }
 body.idle { cursor: none; }
 h1, h2 { margin: 0; color: var(--ink); font-family: Orienta, Arial, sans-serif; font-weight: 400; line-height: 1.15; }
-#visuals, #ring { position: absolute; inset: 0; width: 1280px; height: 720px; }
-#ring { pointer-events: none; }
+#visuals, #scene, #ring { position: absolute; inset: 0; width: 1280px; height: 720px; }
+#scene, #ring { pointer-events: none; }
 
 .button { min-height: 48px; padding: 0 22px; border: 0; cursor: pointer; background: var(--ember); color: var(--bg);
   font: 14px/1 Orienta, Arial, sans-serif; letter-spacing: .18em; text-transform: uppercase;
@@ -146,6 +146,13 @@ body.idle #clipBar { opacity: 0; pointer-events: none; }
 /* The drop-downs hang under the bar, behind it. */
 .menu-drop { position: absolute; top: 20px; z-index: 0; padding-top: 32px; background: var(--raised); pointer-events: auto;
   clip-path: polygon(0 0, 100% 0, 100% calc(100% - 16px), calc(100% - 16px) 100%, 0 100%); animation: drop .6s cubic-bezier(.16, 1, .3, 1) both; }
+/* Closing the bar with a drop-down open: it first snaps up into the bar, with a small dip before it goes. */
+.menu-drop.leaving { pointer-events: none; animation: drop-away .5s cubic-bezier(.6, 0, .2, 1) both; }
+@keyframes drop-away {
+  0% { opacity: 1; transform: none; clip-path: polygon(0 0, 100% 0, 100% calc(100% - 16px), calc(100% - 16px) 100%, 0 100%); }
+  22% { opacity: 1; transform: translateY(6px); clip-path: polygon(0 0, 100% 0, 100% calc(100% - 16px), calc(100% - 16px) 100%, 0 100%); }
+  100% { opacity: 0; transform: translateY(-24px); clip-path: polygon(0 0, 100% 0, 100% 0, 100% 0, 0 0); }
+}
 @keyframes drop { from { opacity: 0; clip-path: polygon(0 0, 100% 0, 100% 0, 100% 0, 0 0); transform: translateY(-24px); } }
 #menuJoin { left: 50%; margin-left: -134px; width: 268px; padding-left: 24px; padding-right: 24px; padding-bottom: 20px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
 #menuQr { width: 220px; height: 220px; }
@@ -153,7 +160,7 @@ body.idle #clipBar { opacity: 0; pointer-events: none; }
 #menuQrText { margin: 0; min-height: 42px; white-space: pre-line; overflow-wrap: anywhere; text-align: center; color: var(--ink); font: 15px/1.4 Orienta, Arial, sans-serif; }
 #menuMore { right: -10px; width: 280px; padding-bottom: 8px; }
 #menuView, #menuVisuals { left: 0; width: 280px; padding-bottom: 8px; }
-#menuMore h3, #menuView h3, #menuVisuals h3 { margin: 0; padding: 10px 16px 2px; color: var(--muted); font: 12px/1.6 Orienta, Arial, sans-serif; letter-spacing: .16em; text-transform: uppercase; }
+#menuMore h3, #menuView h3, #menuVisuals h3, #menuStyle h3 { margin: 0; padding: 10px 16px 2px; color: var(--muted); font: 12px/1.6 Orienta, Arial, sans-serif; letter-spacing: .16em; text-transform: uppercase; }
 #menuMore button, #menuView button, #menuVisuals button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 40px; padding: 0 16px; border: 0; background: transparent; cursor: pointer; text-align: left; color: var(--ink); font: 15px/1 Orienta, Arial, sans-serif; }
 #menuMore button:hover, #menuView button:hover, #menuVisuals button:hover { background: var(--surface); }
 /* A choice from a few: a small square that fills with orange for the chosen one. */
@@ -476,3 +483,44 @@ body.idle #clipBar { opacity: 0; pointer-events: none; }
 
 /* A skip to a chosen track takes a moment; a second press would only pile up. */
 .jumping #previousTrack, .jumping #nextTrack, .jumping .song-list button { opacity: .4; pointer-events: none; }
+
+/* The style of the evening. The drop-down, the screen to change the styles and "andere kant op". */
+#menuStyle { width: 320px; }
+#styleToggle.on { color: var(--ember); }
+#menuStyle { left: 0; padding-bottom: 8px; }
+#menuStyle button { width: 100%; border: 0; background: transparent; cursor: pointer; color: var(--ink); font-family: Orienta, Arial, sans-serif; }
+#menuStyle button:hover { background: var(--surface); }
+#menuStyle .more { display: flex; align-items: center; min-height: 40px; padding: 0 16px; border-top: 1px solid var(--line); font-size: 15px; }
+#menuStyle .more i { margin-left: auto; color: var(--ember); font-size: 22px; font-style: normal; }
+#menuStyle .more[hidden] { display: none; }
+#menuStyle .style-option { display: block; width: 100%; height: auto; padding: 7px 16px; text-align: left; white-space: normal; text-transform: none; letter-spacing: 0; }
+#menuStyle .style-option b { display: block; font-weight: 400; font-size: 14px; }
+#menuStyle .style-option small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted); font-size: 11px; }
+#menuStyle .style-option[aria-pressed="true"] { box-shadow: inset 3px 0 0 var(--ember); }
+#menuStyle .style-option[aria-pressed="true"] b { color: var(--ember); }
+#menuStyle .hint { margin: 4px 16px; color: var(--muted); font-size: 12px; }
+#styles, #turn { left: 120px; top: 86px; width: 1040px; height: 590px; padding: 20px 28px; display: flex; flex-direction: column; gap: 10px; }
+#styles[hidden], #turn[hidden] { display: none; }
+#stylesBody { display: flex; gap: 30px; flex: 1; min-height: 0; }
+.style-column { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 8px; overflow-y: auto; }
+.style-column.wide { flex: 1.5; }
+.style-column h3 { margin: 4px 0 0; color: var(--muted); font: 13px Orienta, Arial, sans-serif; letter-spacing: .12em; text-transform: uppercase; }
+.style-column .hint, #turn .hint { margin: 0; color: var(--muted); font-size: 13px; }
+.style-column label { margin: 0; font-size: 13px; color: var(--muted); }
+.style-column select, .style-column input { flex: none; box-sizing: border-box; height: 40px; margin: 0; padding: 0 12px; border: 1px solid var(--strong); background: var(--bg); color: var(--ink); font: 14px 'Open Sans', Arial, sans-serif; }
+.style-column .song-list select { width: 190px; margin: 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { flex: none; }
+.chips .chip, .style-column > .chip { display: inline-flex; align-items: center; gap: 8px; align-self: flex-start; padding: 4px 6px 4px 12px; background: var(--raised); color: var(--ink); font-size: 13px; }
+.chips button.chip { padding: 8px 12px; border: 0; cursor: pointer; }
+.chips button.chip:hover { background: var(--line); }
+.chip button { width: 24px; height: 24px; border: 0; cursor: pointer; background: none; color: var(--muted); }
+.chip button:hover { color: var(--ember); }
+#turnCards { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.turn-card { display: flex; flex-direction: column; gap: 6px; padding: 22px; border: 0; cursor: pointer; text-align: left; background: var(--raised); color: var(--ink); clip-path: polygon(0 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%); }
+.turn-card:hover { background: var(--line); }
+.turn-card b { font: 22px Orienta, Arial, sans-serif; }
+.turn-card small { color: var(--muted); }
+.turn-card[aria-pressed="true"] { box-shadow: inset 4px 0 0 var(--ember); }
+#autopilotName { color: var(--ember); font: 12px Orienta, Arial, sans-serif; letter-spacing: .16em; text-transform: uppercase; }
+.song-list li.suggestion b { font-weight: 400; }

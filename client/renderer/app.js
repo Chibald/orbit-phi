@@ -92,7 +92,7 @@ window.onYouTubeIframeAPIReady = () => {
 loadYouTubeApi();
 
 // ---------- Current track ----------
-const current = { key: '', track: null, clips: [], clip: 0, loadedId: '', hasClipAudio: false, offset: 0, lastSeek: 0, spotify: null, listened: 0, logged: false, mood: 'wave', measured: true, clipNote: '', rate: 1, profiles: {}, next: null, visualsOnly: false, handoverUntil: 0, playingSince: 0, motionChecked: '', stillSeenAt: 0, seenPolls: 0, progress: 0, hasListened: false, fromMemory: false, chosenByUser: false, landing: 'load', isSettled: false, loadedAt: 0 };
+const current = { key: '', track: null, clips: [], clip: 0, loadedId: '', hasClipAudio: false, offset: 0, lastSeek: 0, spotify: null, listened: 0, logged: false, mood: 'wave', genreMood: 'wave', measured: true, clipNote: '', rate: 1, profiles: {}, next: null, visualsOnly: false, handoverUntil: 0, playingSince: 0, motionChecked: '', stillSeenAt: 0, seenPolls: 0, progress: 0, hasListened: false, fromMemory: false, chosenByUser: false, landing: 'load', isSettled: false, loadedAt: 0 };
 const MAX_SETTLE_MS = 20000; // after this a new clip is shown even when it is not quite in step
 // YouTube shows its title and pause button for a few seconds after every start or jump.
 const VEIL_MS = 6000;
@@ -241,7 +241,8 @@ async function prepareNext() {
   if (useDemo || party.item || performance.now() < nextCheckAt) return;
   nextCheckAt = performance.now() + NEXT_CHECK_MS;
   const playing = current.key;
-  const next = await api.nextTrack();
+  // The suggestion of the autopilot goes before whatever Spotify has lined up itself.
+  const next = party.suggestion() || await api.nextTrack();
   if (current.key === playing) current.next = next;
   if (!next) return;
   const key = `${next.artist}|${next.title}`.toLowerCase();
@@ -267,9 +268,16 @@ async function prepareNext() {
 async function applyMood(track) {
   const { mood } = await api.genre({ artist: track.artist, title: track.title });
   if (current.track !== track) return;
-  current.mood = mood;
-  debugScreen.log(`sfeer: ${mood}`);
-  if (page !== 'wifi') window.visuals.setMood(mood);
+  current.genreMood = mood;
+  showMood();
+  debugScreen.log(`sfeer: ${current.mood}`);
+}
+
+// A style of the evening decides the look; without one the genre of the song does.
+let styleMood = '';
+function showMood() {
+  current.mood = styleMood || current.genreMood;
+  if (page !== 'wifi' && page !== 'join') window.visuals.setMood(current.mood);
 }
 
 const clipDetails = (clip) => ({ title: clip.title, duration: clip.duration, match: clip.match, score: clip.score });
@@ -733,7 +741,7 @@ async function seekTo(fraction) {
 async function skipTrack(command) {
   if (party.jumping) return;
   // Songs from the phones go before the next Spotify song.
-  if (command === 'next' && (party.item || party.items.length || party.line.length)) return party.next();
+  if (command === 'next' && (party.item || party.items.length || party.line.length || party.suggestion())) return party.next();
   if (party.item) return player.seekTo(0, true);
   if (current.hasClipAudio) await returnToSpotify('play');
   await sendSpotifyCommand(command);
@@ -756,6 +764,8 @@ function upcoming() {
   const request = party.line[0] || party.items[0];
   if (request) return { title: request.title, artist: `aangevraagd door ${request.by}`, cover: request.cover || `https://i.ytimg.com/vi/${request.videoId}/default.jpg` };
   if (party.item) return null;
+  const suggested = party.suggestion();
+  if (suggested) return { title: suggested.title, artist: `autopiloot · ${suggested.artist}`, cover: suggested.cover || '' };
   const next = useDemo ? demo.tracks[(demo.index + 1) % demo.tracks.length] : current.next;
   return next && `${next.artist}|${next.title}`.toLowerCase() !== current.key ? next : null;
 }
@@ -797,6 +807,7 @@ function showInfo(state) {
   // Where the song is; while the clip is heard, the clip tells.
   const position = () => (current.hasClipAudio && playerReady ? player.getCurrentTime() - current.offset : window.clipSync.livePosition(current.spotify || state, performance.now()));
   window.karaoke.update(settings?.extra === 'karaoke' ? track : null, position, state?.duration);
+  window.visuals.setTextShown(settings?.extra === 'karaoke' && Boolean(track));
   if (settings?.extra === 'facts' && track) window.factCard.update(track, position(), state.duration, settings.factsPerTrack);
   else window.factCard.update(null);
 }
@@ -810,7 +821,7 @@ function render() {
   }
   const state = current.spotify;
   window.webScreen.setMusicPlaying(Boolean(state?.playing || current.hasClipAudio));
-  const full = ['wifi', 'join', 'settings', 'clips', 'find', 'requests', 'factsBrowser'].includes(page);
+  const full = ['wifi', 'join', 'settings', 'clips', 'find', 'requests', 'factsBrowser', 'styles', 'turn'].includes(page);
   const hasClip = current.clips.length > 0 && !current.visualsOnly;
   byId('clip').hidden = !(state && hasClip && !full);
   // Hide the player without removing it, otherwise YouTube stops.
@@ -818,6 +829,7 @@ function render() {
   const veiled = hasClip && isVeiled();
   byId('clip').classList.toggle('veiled', veiled);
   window.visuals.setClipShown(!byId('clip').hidden && !veiled);
+  window.visuals.setSplash(!byId('start').hidden);
   byId('cover').hidden = !byId('cover').getAttribute('src');
   byId('nowPlaying').hidden = !state || page === 'wifi' || page === 'join' || !byId('start').hidden;
   byId('backToSpotify').hidden = !current.hasClipAudio;
@@ -872,11 +884,13 @@ async function showPage(name) {
   if (name === 'played') name = 'requests';
   page = name;
   window.quickMenu.close();
-  for (const id of ['settings', 'wifi', 'join', 'clips', 'visualSettings', 'find', 'requests', 'factsBrowser']) byId(id).hidden = name !== id;
+  for (const id of ['settings', 'wifi', 'join', 'clips', 'visualSettings', 'find', 'requests', 'factsBrowser', 'styles', 'turn']) byId(id).hidden = name !== id;
   byId('findSide').hidden = name !== 'find';
   if (name === 'find') await window.requestScreens.showSearch();
   if (name === 'requests') await window.requestScreens.showRequests(tab);
   if (name === 'factsBrowser') window.factsBrowser.show();
+  if (name === 'styles') await window.styleScreen.show();
+  if (name === 'turn') window.styleScreen.render();
   if (name === 'join') await showJoin('guest');
   if (name === 'clips') await showProfiles();
   const isQr = name === 'wifi' || name === 'join';
@@ -918,13 +932,14 @@ async function showJoin(kind) {
 const SYNC_NAMES = { manual: 'met de hand', audio: 'op geluid', estimate: 'geschat' };
 async function playingInfo() {
   const clip = party.item ? null : clipNow();
-  const next = party.line[0] || party.items[0] || (await api.upcomingTracks().catch(() => []))[0];
+  const next = party.line[0] || party.items[0] || party.suggestion() || (await api.upcomingTracks().catch(() => []))[0];
   const offset = `${current.offset.toFixed(1).replace('.', ',')} s`;
   return [
     ['geluid', byId('playbackStatus').getAttribute('aria-label') || 'er speelt niets'],
     ['clip', party.item?.title || (current.visualsOnly ? 'alleen visuals' : clip?.title || current.clipNote || 'geen')],
     ['gelijkloop', clip && !current.visualsOnly ? `${SYNC_NAMES[current.profiles[clip.id]?.source] || 'vanzelf'} · ${offset}` : '–'],
-    ['hierna', next?.title || '–']
+    ['hierna', next?.title || '–'],
+    ['orbit', `versie ${await api.version().catch(() => '?')}`]
   ];
 }
 
@@ -944,6 +959,7 @@ const showFullscreen = (on) => {
   byId('menuFullscreen').firstChild.textContent = on ? 'volledig scherm uit' : 'volledig scherm';
 };
 api.onFullscreen(showFullscreen);
+api.onUpdate((version) => toast(`orbit ${version} staat klaar en komt erop als je orbit afsluit`));
 api.isFullscreen().then(showFullscreen);
 window.audioSync.supported = ['win32', 'darwin'].includes(api.platform);
 window.audioSync.attach({
@@ -1126,6 +1142,11 @@ addEventListener('keydown', async (event) => {
     if (window.quickMenu.isOpen) return window.quickMenu.back();
     if (page === 'find' && window.requestScreens.back()) return;
     return isClipFull && page === null ? toggleClipSize() : showPage(null);
+  }
+  if (event.key === ' ' && byId('start').hidden) {
+    event.preventDefault(); // no scrolling, and a focused button must not be pressed as well
+    document.activeElement?.blur();
+    return event.repeat ? undefined : togglePlay();
   }
   if (event.key.toLowerCase() === 'z' && byId('start').hidden) {
     event.preventDefault(); // otherwise the letter lands in the search field

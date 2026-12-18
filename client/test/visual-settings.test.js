@@ -41,3 +41,17 @@ test('the spectrum ring: style and colour must be one of the known names', () =>
   assert.strictEqual(result.ring.strength, 400);
   assert.strictEqual(result.ring.smoothing, 0);
 });
+
+test('the scene choice is one of the known scenes and its time has limits', () => {
+  const { normalizeVisualSettings, VISUAL_DEFAULTS } = require('../renderer/visual-settings');
+  assert.strictEqual(VISUAL_DEFAULTS.scene.choice, 'auto');
+  assert.strictEqual(normalizeVisualSettings({ scene: { choice: 'lava', seconds: 5 } }).scene.choice, 'lava');
+  assert.strictEqual(normalizeVisualSettings({ scene: { choice: 'lava', seconds: 5 } }).scene.seconds, 10);
+  assert.strictEqual(normalizeVisualSettings({ scene: { choice: 'nonsense' } }).scene.choice, 'auto');
+});
+
+test('the ring shows up now and then unless it is set to stay', () => {
+  assert.strictEqual(VISUAL_DEFAULTS.ring.presence, 'sometimes');
+  assert.strictEqual(normalizeVisualSettings({ ring: { presence: 'always' } }).ring.presence, 'always');
+  assert.strictEqual(normalizeVisualSettings({ ring: { presence: 'x' } }).ring.presence, 'sometimes');
+});

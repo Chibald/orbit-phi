@@ -11,6 +11,7 @@
 <body>
 <div id="stage">
   <canvas id="visuals"></canvas>
+  <canvas id="scene"></canvas>
   <canvas id="ring"></canvas>
 
   <div id="clip" hidden><div id="player"></div></div>
@@ -46,6 +47,17 @@
           <button type="button" data-visual="auto.enabled" aria-pressed="false">automatisch afwisselen</button>
           <button type="button" data-visual="orbit.ambilight" aria-pressed="false">kleur uit de clip</button>
           <button type="button" data-open="visualSettings" class="more">fijn afstellen<i aria-hidden="true">›</i></button>
+        </div>
+      </div>
+      <span class="menu-item menu-line" style="--delay: 318ms"></span>
+      <div class="menu-anchor">
+        <div class="menu-item" style="--delay: 325ms"><button type="button" class="menu-button" id="styleToggle" aria-expanded="false" title="stijl van de avond"><svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12c3-6 6-6 9 0s6 6 9 0"/></svg>stijl</button></div>
+        <div id="menuStyle" class="menu-drop" hidden>
+          <h3>stijl van de avond</h3>
+          <div id="styleOptions"></div>
+          <p id="styleHint" class="hint" hidden>Koppel eerst spotify bij instellingen.</p>
+          <button type="button" data-open="turn" id="turnButton" class="more" hidden>andere kant op<i aria-hidden="true">›</i></button>
+          <button type="button" data-open="styles" class="more">stijlen en playlists<i aria-hidden="true">›</i></button>
         </div>
       </div>
       <span class="menu-item menu-line" style="--delay: 325ms"></span>
@@ -124,7 +136,7 @@
   </section>
 
   <section id="requests" class="panel" hidden>
-    <div class="sheet-head"><h2>wachtlijst</h2><button class="button small" data-open="find">zoeken</button><button class="button secondary small" data-close>sluit</button></div>
+    <div class="sheet-head"><h2>wachtlijst</h2><span id="autopilotName" hidden></span><button class="button secondary small" id="autopilotTurn" data-open="turn" hidden>andere kant op</button><button class="button secondary small" id="autopilotRefresh" hidden>ververs suggesties</button><button class="button small" data-open="find">zoeken</button><button class="button secondary small" data-close>sluit</button></div>
     <div id="requestTabs" class="segments">
       <span class="slider"></span>
       <button type="button" data-tab="queue" aria-pressed="true">hierna</button>
@@ -146,6 +158,17 @@
     </div>
   </section>
 
+  <section id="styles" class="panel" hidden>
+    <div class="sheet-head"><h2 id="stylesTitle">stijl van de avond</h2><button class="button secondary small" id="stylesBack" hidden>alle stijlen</button><button class="button secondary small" data-close>sluit</button></div>
+    <div id="stylesBody"></div>
+  </section>
+
+  <section id="turn" class="panel" hidden>
+    <div class="sheet-head"><h2>andere kant op</h2><button class="button secondary small" data-close>sluit</button></div>
+    <p id="turnIntro" class="hint"></p>
+    <div id="turnCards"></div>
+  </section>
+
   <section id="clips" class="panel" hidden>
     <h2>clips</h2>
     <p class="hint">Duim omlaag: nooit meer bij dit nummer. Duim omhoog: voortaan eerst.</p>
@@ -157,6 +180,11 @@
     <h2>visuals</h2>
     <label for="sound-delay">beeld vertragen <output></output></label>
     <input type="range" id="sound-delay" data-group="sound" data-key="delay" data-unit=" ms" step="10">
+    <h3>beeld naast de tunnel</h3>
+    <label for="scene-choice">welk beeld</label>
+    <select id="scene-choice" class="ring-pick" data-group="scene" data-key="choice"><option value="auto">wisselen met de tunnel</option><option value="tunnel">alleen de tunnel</option><option value="equalizer">equalizer-stad</option><option value="speaker">speaker</option><option value="scope">oscilloscoop</option><option value="lava">lava</option><option value="glitch">glitch</option><option value="grid">rasterzon</option></select>
+    <label for="scene-seconds">minstens zo lang per beeld <output></output></label>
+    <input type="range" id="scene-seconds" data-group="scene" data-key="seconds" data-unit="s" step="5">
     <label class="checkbox"><input type="checkbox" id="auto-enabled" data-group="auto" data-key="enabled">automatisch afwisselen</label>
     <label for="auto-seconds">minstens zo lang <output></output></label>
     <input type="range" id="auto-seconds" data-group="auto" data-key="seconds" data-unit="s" step="5">
@@ -171,6 +199,8 @@
     <label class="checkbox"><input type="checkbox" id="orbit-ambilight" data-group="orbit" data-key="ambilight">kleur uit de videoclip (ambilight)</label>
     <h3>spectrumring</h3>
     <label class="checkbox"><input type="checkbox" id="ring-enabled" data-group="ring" data-key="enabled">aan</label>
+    <label class="wide" for="ring-presence">wanneer</label>
+    <select id="ring-presence" class="ring-pick" data-group="ring" data-key="presence"><option value="sometimes">af en toe: bij een nieuw nummer en een drop</option><option value="always">de hele tijd</option></select>
     <label class="wide" for="ring-style">stijl</label>
     <select id="ring-style" class="ring-pick" data-group="ring" data-key="style"><option value="bars">staafjes</option><option value="line">lijn</option><option value="fill">vlak</option></select>
     <label class="wide" for="ring-color">kleur</label>
@@ -323,6 +353,8 @@
 <script src="visuals-gl.js"></script>
 <script src="visuals-2d.js"></script>
 <script src="spectrum-ring.js"></script>
+<script src="scene-rotation.js"></script>
+<script src="scenes.js"></script>
 <script src="visual-settings.js"></script>
 <script src="milkdrop.js"></script>
 <script src="visual-alternator.js"></script>
@@ -342,6 +374,7 @@
   <script src="karaoke-panel.js"></script>
 <script src="played.js"></script>
 <script src="requests.js"></script>
+<script src="style-screen.js"></script>
 <script src="search.js"></script>
 <script src="quick-menu.js"></script>
 <script src="app.js"></script>

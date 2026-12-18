@@ -70,7 +70,20 @@
   const ringLevels = window.spectrumRing.createLevels(RING_BANDS);
   const ringShape = window.spectrumRing.createLayout(RING_POINTS);
   let ringOptions = window.visualSettings.VISUAL_DEFAULTS.ring;
+  const RING_SHOWN_MS = 12000, RING_REST_MS = 25000;
+  let ringShownUntil = 0, isTextShown = false, sceneQuiet = 1;
   let ringSpin = 0, ringAlpha = 0, ringScale = 1, isRingDrawn = false;
+
+  // The scenes next to the tunnel have their own canvas, like the ring.
+  const sceneCanvas = document.getElementById('scene');
+  const sceneContext = sceneCanvas.getContext('2d');
+  const sceneLevels = window.spectrumRing.createLevels(48);
+  const scenePainter = window.scenes.createScenes();
+  const rotation = window.sceneRotation.createRotation(window.scenes.SCENE_NAMES);
+  const sceneWeight = Object.fromEntries(window.scenes.SCENE_NAMES.map((name) => [name, 0]));
+  const sceneInput = { time: 0, dt: 0, levels: sceneLevels.levels, wave: null, bass: 0, punch: 0, flash: 0, snare: 0, high: 0, energy: 0, x: 300, y: 330, scale: 1, color: null };
+  let sceneOptions = window.visualSettings.VISUAL_DEFAULTS.scene;
+  let isSplash = true, isSceneDrawn = false;
 
   let analyser, drumAnalyser, stream, context, binHz = SIMULATED_BIN_HZ;
   let options = window.visualSettings.VISUAL_DEFAULTS.orbit;
@@ -288,8 +301,19 @@
   }
 
   // Follows the sound of this moment: unsmoothed, so the ring moves with the music and not after it.
-  function drawRing(dt, isReduced) {
-    const wanted = ringOptions.enabled && !isReduced ? 1 : 0;
+  // The ring is not there all the time: it comes with a new song and with a drop, and goes after a while.
+  function isRingWanted(time) {
+    if (ringOptions.presence === 'always') return true;
+    if (isTextShown) return false; // not over the lyrics
+    if (isNewTrack || hasDrop) {
+      if (time > ringShownUntil + RING_REST_MS) ringShownUntil = time + RING_SHOWN_MS;
+      else if (isNewTrack) ringShownUntil = Math.max(ringShownUntil, time + RING_SHOWN_MS);
+    }
+    return time < ringShownUntil;
+  }
+
+  function drawRing(time, dt, isReduced) {
+    const wanted = ringOptions.enabled && !isReduced && isRingWanted(time) ? 1 : 0;
     ringAlpha += (wanted - ringAlpha) * Math.min(1, dt * 6);
     frame.rim = 1 - ringAlpha; // the ring replaces the rippling rim of the tunnel
     if (ringAlpha < 0.01) {
@@ -307,8 +331,40 @@
     window.spectrumRing.draw(ringContext, ringShape, ringOptions, { x: frame.x, y: frame.y, radius, ember: frame.color, alpha: ringAlpha * frame.dim * (1 - 0.6 * frame.focus) });
   }
 
+  // Fades the scenes in and out and draws them; what is left of the tunnel is returned.
+  function drawScenes(time, dt, isReduced, layerShare) {
+    // On the start screen and with reduced motion the tunnel stays, which is the picture of orbit.
+    const wanted = isSplash || isReduced ? 'tunnel'
+      : rotation.update(time, { choice: sceneOptions.choice, canSwitch: hasSound, isNewTrack, isDrop: hasDrop, minSeconds: sceneOptions.seconds });
+    let total = 0;
+    for (const name of window.scenes.SCENE_NAMES) {
+      sceneWeight[name] = name === wanted ? Math.min(1, sceneWeight[name] + dt / FADE_SECONDS) : Math.max(0, sceneWeight[name] - dt / FADE_SECONDS);
+      total += sceneWeight[name];
+    }
+    total = Math.min(1, total);
+    if (total <= 0 || layerShare <= 0) {
+      if (isSceneDrawn) sceneContext.clearRect(0, 0, sceneCanvas.width, sceneCanvas.height);
+      isSceneDrawn = false;
+      return layerShare;
+    }
+    isSceneDrawn = true;
+    sceneLevels.update(hasSound ? drumData : data, binHz, dt, 1, 0.45);
+    Object.assign(sceneInput, { time: time / 1000, dt, wave: hasSound ? samples : null, bass: frame.bass, punch: frame.punch, flash: frame.flash, snare: frame.snare, high: frame.high, energy: frame.energy, x: frame.x, y: frame.y, scale: frame.scale, color: frame.color });
+    sceneContext.setTransform(ringScale, 0, 0, ringScale, 0, 0);
+    sceneContext.clearRect(0, 0, 1280, 720);
+    // Behind lyrics and a fact the scenes stay quiet, so the text can be read.
+    sceneQuiet += ((isTextShown ? 0.45 : 1) - sceneQuiet) * Math.min(1, dt * 3);
+    const alpha = layerShare * frame.dim * (1 - 0.6 * frame.focus) * sceneQuiet;
+    for (const name of window.scenes.SCENE_NAMES) scenePainter.draw(sceneContext, name, sceneInput, sceneWeight[name] * alpha);
+    return layerShare * (1 - total);
+  }
+
   function applySize() {
     ringScale = Math.min(2, pixelScale);
+    if (sceneCanvas.width !== Math.round(1280 * ringScale)) {
+      sceneCanvas.width = Math.round(1280 * ringScale);
+      sceneCanvas.height = Math.round(720 * ringScale);
+    }
     if (ringCanvas.width !== Math.round(1280 * ringScale)) {
       ringCanvas.width = Math.round(1280 * ringScale);
       ringCanvas.height = Math.round(720 * ringScale);
@@ -355,8 +411,9 @@
       orbitShare = 1 - mix * (1 - beside);
       milkdropShare = mix * (SOLO_BOOST - (SOLO_BOOST - 1) * beside);
     }
+    orbitShare = drawScenes(time, dt, isReduced, orbitShare);
+    drawRing(time, dt, isReduced);
     isNewTrack = false;
-    drawRing(dt, isReduced);
     window.milkdrop.update(time, canUseMilkdrop ? samples : null, frame.dim * (1 - 0.8 * frame.focus) * milkdropShare);
     renderer.begin();
     // The kick is scaled for drawing only: update() compares against the unscaled value.
@@ -383,6 +440,7 @@
       options = settings.orbit;
       delayMs = settings.sound.delay;
       ringOptions = settings.ring;
+      sceneOptions = settings.scene;
       auto = settings.auto;
       window.milkdrop.configure({ ...settings.milkdrop, enabled: settings.milkdrop.enabled || auto.enabled });
     },
@@ -393,6 +451,10 @@
     // On the QR screen the tunnel moves behind the centre of the code and everything calms down.
     setFocus(isLarge) { Object.assign(target, isLarge ? { x: 884, y: 360, scale: 1.8, focus: 1 } : { x: 300, y: 330, scale: 1, focus: 0 }); },
     setPlaying(value) { isPlaying = value; },
+    // On the start screen the tunnel is always the picture.
+    setSplash(value) { isSplash = value; },
+    // Lyrics or a fact are on screen: the ring that comes and goes stays away then.
+    setTextShown(value) { isTextShown = value; },
     newTrack() { isNewTrack = true; },
     setClipShown(value) { isClipShown = value; },
     // [red, green, blue] as 0..1, or null when the clip has no colour to speak of.

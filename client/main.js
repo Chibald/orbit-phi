@@ -10,6 +10,8 @@ const createStore = require('./lib/store');
 const { createSpotifyAccount, TRACK_URI } = require('./lib/spotify-account');
 const { mostPlayed } = require('./lib/most-played');
 const { createSpotifyLine } = require('./lib/spotify-line');
+const { createEvening } = require('./lib/evening');
+const { createUpdater } = require('./lib/updater');
 const { createFactsClient } = require('./lib/facts-client');
 const { createLyrics } = require('./lib/lyrics');
 const createProfiles = require('./lib/profiles');
@@ -180,6 +182,26 @@ app.whenReady().then(async () => {
   registerHandler('account:connect', (clientId) => account.connect(clientId));
   registerHandler('account:disconnect', () => account.disconnect());
   registerHandler('account:next', () => account.nextTrack());
+  const evening = createEvening({
+    folder: app.getPath('userData'), account,
+    history: () => appStore.history(),
+    taken: () => [
+      ...(partyServer?.queue.list() || []).map((item) => ({ title: item.title, artist: item.channel })),
+      ...lineFor(account).list().map((track) => ({ title: track.title, artist: track.by }))
+    ],
+    changed: (view) => toScreen('styles:changed', view)
+  });
+  // The list only fills when songs can really go into Spotify's queue.
+  const isDriving = () => account.status().canControl;
+  registerHandler('styles:get', () => { if (isDriving()) evening.autopilot.refill(); return evening.view(); });
+  registerHandler('styles:choose', (id) => evening.choose(String(id)));
+  registerHandler('styles:lean', (tone) => evening.lean(String(tone)));
+  registerHandler('styles:save', (style) => evening.saveStyle(style));
+  registerHandler('styles:link', (playlist, styleId) => evening.link(playlist, String(styleId)));
+  registerHandler('styles:playlists', () => account.playlists());
+  registerHandler('styles:artists', async (text) => (await account.browse(String(text)))?.artists.map(({ name, cover }) => ({ name, cover })) ?? null);
+  registerHandler('autopilot:refresh', () => evening.autopilot.reset());
+  registerHandler('autopilot:remove', (uri) => evening.autopilot.remove(String(uri)));
   registerHandler('spotify:state', () => spotify.getState());
   registerHandler('spotify:command', (command, value) => spotify.sendCommand(command, value));
   registerHandler('clips', (track) => youtube.findClips(track));
@@ -235,11 +257,19 @@ app.whenReady().then(async () => {
   // Puts the first request in Spotify's queue, when it is a Spotify track.
   registerHandler('party:handoff', () => withParty(async (server) => {
     const [item] = server.queue.list();
+    if (!item) return null;
     // In Spotify's line the name under a track is its artist; the guest is in `by` of the request itself.
     if (!item?.uri || !await lineFor(account).add({ ...item, by: item.channel || item.by })) return null;
     server.queue.remove(item.id);
     return item;
   }, null));
+  // Nothing asked for: the first suggestion of the style goes to Spotify instead.
+  registerHandler('autopilot:handoff', async () => {
+    const track = isDriving() && !partyServer?.queue.list().length && evening.autopilot.first();
+    if (!track || !await lineFor(account).add({ ...track, by: track.artist })) return null;
+    evening.autopilot.remove(track.uri);
+    return { ...track, by: track.artist };
+  });
   const requests = () => createParty(appStore, account).queue;
   // The search screen: with a Spotify link also artists and albums, otherwise songs from YouTube.
   registerHandler('catalog:search', async (text) => {
@@ -258,11 +288,15 @@ app.whenReady().then(async () => {
   registerHandler('account:upcoming', () => account.upcoming());
   const toLineTrack = ({ uri, title, by, cover }) => ({ uri: String(uri), title: String(title ?? ''), by: String(by ?? ''), cover: String(cover ?? '') });
   registerHandler('spotify-line:jump', (track) => (TRACK_URI.test(track?.uri) ? lineFor(account).jump(toLineTrack(track)) : 'refused'));
-  registerHandler('spotify-line:started', (song) => lineFor(account).started({ title: song?.title, artist: song?.artist }));
+  registerHandler('spotify-line:started', (song) => {
+    lineFor(account).started({ title: song?.title, artist: song?.artist });
+    if (isDriving()) evening.autopilot.refill();
+  });
   registerHandler('party:share-clear', () => withParty((server) => server.clearShare(), null));
   registerHandler('party:take', () => withParty((server) => (server.queue.list()[0]?.uri ? null : server.queue.takeNext()), null));
   registerHandler('party:now', (info) => withParty((server) => server.setNowPlaying(info)));
   registerHandler('fullscreen', (on) => mainWindow.setFullScreen(on === undefined ? !mainWindow.isFullScreen() : on));
+  registerHandler('app:version', () => app.getVersion());
   registerHandler('fullscreen:state', () => mainWindow.isFullScreen());
 
   const isAllowed = (permission, url) => permission === 'media' && url.startsWith(origin);
@@ -299,6 +333,11 @@ app.whenReady().then(async () => {
   });
   mainWindow.webContents.on('will-navigate', (event) => event.preventDefault());
   mainWindow.loadURL(origin);
+  // Only in the installed app; the updater package is not even loaded from the sources.
+  if (app.isPackaged) {
+    createUpdater({ autoUpdater: require('electron-updater').autoUpdater, isPackaged: true,
+      notify: (version) => toScreen('update:ready', version), log: (line) => console.log(`orbit: ${line}`) }).start();
+  }
   createWebScreen({ window: mainWindow, registerHandler, folder: app.getPath('userData') });
 });
 
