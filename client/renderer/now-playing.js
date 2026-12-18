@@ -3,8 +3,8 @@
 (function () {
   const byElementId = (id) => document.getElementById(id);
   const SLIDE = { duration: 800, easing: 'cubic-bezier(0.22, 0.8, 0.24, 1)' };
-  const SOON_X = 743; // the golden section of the stage, measured inside the footer
-  const OFF_RIGHT = 1240;
+  // The golden section of the free width, measured inside the footer, and the width of the footer (set by fitStage).
+  const size = (name, fallback) => parseFloat(getComputedStyle(document.getElementById('nowPlaying')).getPropertyValue(name)) || fallback;
   const OFF_LEFT = -760;
   const ICONS = {
     note: '<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>',
@@ -66,7 +66,8 @@
       key = newKey;
       const isBack = direction.visit(newKey) === 'back';
       if (!isFirst && !footer.hidden) pushOut(isBack);
-      const from = isBack ? OFF_LEFT : soon ? SOON_X : OFF_RIGHT;
+      const [bar, gold] = [size('--bar-w', 1184), size('--gold', 743)];
+      const from = isBack ? OFF_LEFT : soon ? gold : bar + 56;
       byElementId('title').textContent = title;
       byElementId('artist').textContent = artist;
       byElementId('cover').src = cover || '';
@@ -78,8 +79,8 @@
       footer.classList.remove('instant');
       if (isFirst) return;
       animate(byElementId('currentSlot'), [{ transform: `translateX(${from}px)` }, { transform: 'translateX(0)' }]);
-      animate(byElementId('timeline'), from === SOON_X
-        ? [{ transform: `translateX(${SOON_X}px)`, width: '441px' }, { transform: 'translateX(0)', width: '1184px' }]
+      animate(byElementId('timeline'), from === gold
+        ? [{ transform: `translateX(${gold}px)`, width: `${bar - gold}px` }, { transform: 'translateX(0)', width: `${bar}px` }]
         : [{ transform: `translateX(${from}px)` }, { transform: 'translateX(0)' }]);
     },
     setSoon,

@@ -959,7 +959,7 @@ byId('showClipAgain').addEventListener('click', showClipAgain);
 byId('rememberVisualsOnly').addEventListener('change', (event) => api.setVisualsOnly(current.key, event.target.checked));
 const showFullscreen = (on) => {
   document.body.classList.toggle('fullscreen', Boolean(on));
-  byId('menuFullscreen').firstChild.textContent = on ? 'volledig scherm uit' : 'volledig scherm';
+  byId('menuFullscreen').querySelector('span').textContent = on ? 'volledig scherm uit' : 'volledig scherm';
 };
 api.onFullscreen(showFullscreen);
 api.onUpdate((version) => toast(`orbit ${version} staat klaar en komt erop als je orbit afsluit`));
@@ -987,6 +987,16 @@ window.webScreen.onToggleMusic = togglePlay;
 byId('joinHost').addEventListener('click', () => showJoin(byId('joinHost').dataset.kind));
 byId('thumbUp').addEventListener('click', () => rate('up'));
 byId('thumbDown').addEventListener('click', () => rate('down'));
+// Closing orbit in the middle of a party is easy to do by accident: the first click only asks, the second closes.
+let quitTimer;
+byId('quitApp').addEventListener('click', () => {
+  const label = byId('quitApp').querySelector('span');
+  if (byId('quitApp').classList.contains('sure')) return api.quit();
+  byId('quitApp').classList.add('sure');
+  label.textContent = 'zeker? klik nogmaals';
+  clearTimeout(quitTimer);
+  quitTimer = setTimeout(() => { byId('quitApp').classList.remove('sure'); label.textContent = 'orbit afsluiten'; }, 3000);
+});
 byId('debugToggle').addEventListener('click', () => { showPage(null); debugScreen.toggle(); });
 debugScreen.attach(byId('debug'), () => {
   const state = current.spotify;
@@ -1175,6 +1185,13 @@ function wake() {
 }
 addEventListener('mousemove', wake);
 
+// A click next to a screen closes it, like Escape does. The bars, the photo viewer and the debug overlay keep working.
+addEventListener('pointerdown', (event) => {
+  if (page === null || event.button !== 0) return;
+  if (event.target.closest('.panel, #findSide, #wifi, #join, #quickMenu, #topBar, #nowPlaying, #photoViewer, #debug, #toast, #clipBar')) return;
+  showPage(null);
+});
+
 addEventListener('keydown', async (event) => {
   // Escape also closes the panel while a slider or checkbox has the focus.
   if (event.target.matches('input, select') && !(event.key === 'Escape' && event.target.matches('[type=range], [type=checkbox], #milkdrop-preset'))) return;
@@ -1218,6 +1235,12 @@ function fitStage() {
   stage.style.transform = `translate(${left}px, ${top}px) scale(${scale})`;
   const view = fill ? { x0: -left / scale, y0: -top / scale, w: innerWidth / scale, h: innerHeight / scale } : { x0: 0, y0: 0, w: 1280, h: 720 };
   for (const [name, value] of [['x', view.x0], ['y', view.y0], ['w', view.w], ['h', view.h]]) stage.style.setProperty(`--view-${name}`, `${value}px`);
+  // The bars and the title line stand at the edges of the free area, the screens stay on the stage. The golden section
+  // of that width is where the next song waits.
+  const [mx, my] = fill ? [innerWidth * margin / 100 / scale, innerHeight * margin / 100 / scale] : [0, 0];
+  const area = { x: view.x0 + mx, y: view.y0 + my, w: view.w - 2 * mx, h: view.h - 2 * my };
+  const vars = { 'edge-l': area.x, 'edge-r': 1280 - area.x - area.w, 'edge-t': area.y, 'edge-b': 720 - area.y - area.h, 'bar-w': area.w - 96, gold: area.w / 1.618034 - 48 };
+  for (const [name, value] of Object.entries(vars)) stage.style.setProperty(`--${name}`, `${value}px`);
   window.milkdrop.setAspect(view.w / view.h);
   window.visuals.setView(view);
   window.visuals.resize(Math.min(3, scale * devicePixelRatio));

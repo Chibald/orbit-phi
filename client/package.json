@@ -1,6 +1,6 @@
 {
   "name": "orbit",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Visuals en clips bij wat Spotify speelt",
   "main": "main.js",
   "private": true,

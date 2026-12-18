@@ -35,7 +35,8 @@ body.clip-full #nowPlaying::before { content: ''; position: absolute; left: -48p
 /* The mouse never reaches the player, so YouTube shows no hover controls; #clip handles the click. */
 #clip iframe { pointer-events: none;  width: 100%; height: 100%; border: 0; }
 
-#topBar { position: absolute; left: 48px; right: 48px; top: 24px; min-height: 60px; display: flex; justify-content: space-between; align-items: center; }
+/* The bars keep to the edges of the free area of the window (--edge-* are set by fitStage), not to the 16:9 stage. */
+#topBar { position: absolute; left: calc(var(--edge-l, 0px) + 48px); right: calc(var(--edge-r, 0px) + 48px); top: calc(var(--edge-t, 0px) + 24px); min-height: 60px; display: flex; justify-content: space-between; align-items: center; }
 #toolbar { display: flex; gap: 8px; align-items: center; margin-left: auto; transition: opacity .3s; }
 body.idle #toolbar { opacity: 0; pointer-events: none; }
 #transport { display: flex; gap: 8px; transition: opacity .3s; }
@@ -175,7 +176,11 @@ body.idle #clipBar { opacity: 0; pointer-events: none; }
 #menuVisuals button:disabled { opacity: .4; cursor: default; }
 #menuVisuals .more { margin-top: 6px; border-top: 1px solid var(--line); color: var(--ink); }
 #menuVisuals .more i { margin-left: auto; color: var(--ember); font-size: 22px; font-style: normal; }
-#menuMore .line-icon { width: 18px; height: 18px; }
+#menuMore .line-icon { width: 18px; height: 18px; flex: none; color: var(--muted); }
+#menuMore button:hover .line-icon { color: var(--ember); }
+#menuMore .quit { margin-top: 6px; border-top: 1px solid var(--line); }
+#menuMore .quit.sure { color: var(--ember); }
+#menuMore .quit.sure .line-icon { color: var(--ember); }
 #menuMore kbd { margin-left: auto; color: var(--muted); font: 13px Orienta, Arial, sans-serif; }
 
 .panel { position: absolute; background: var(--surface); clip-path: polygon(0 0, 100% 0, 100% calc(100% - 22px), calc(100% - 22px) 100%, 0 100%); z-index: 2; }
@@ -194,8 +199,6 @@ body.idle #clipBar { opacity: 0; pointer-events: none; }
 .button.chosen { background: var(--ember); color: var(--bg); }
 #debug { position: absolute; left: 16px; top: 96px; width: 520px; max-height: 600px; overflow-y: auto; margin: 0; padding: 12px 16px; z-index: 5;
   background: rgba(14, 14, 14, .9); border-left: 3px solid var(--ember); color: var(--ink); font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; }
-#debug::-webkit-scrollbar { width: 8px; }
-#debug::-webkit-scrollbar-thumb { background: var(--muted); border-radius: 4px; }
 #settings { left: 160px; top: 40px; width: 960px; padding: 24px 32px; }
 #form { display: flex; flex-direction: column; gap: 8px; }
 #form .columns { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; }
@@ -227,10 +230,10 @@ body.idle #clipBar { opacity: 0; pointer-events: none; }
 .wordmark i { font-style: normal; color: var(--ember); }
 
 /* The bar is the bottom line of the footer; the titles stand above it. */
-#nowPlaying { position: absolute; left: 48px; right: 48px; bottom: 36px; }
+#nowPlaying { position: absolute; left: calc(var(--edge-l, 0px) + 48px); right: calc(var(--edge-r, 0px) + 48px); bottom: calc(var(--edge-b, 0px) + 36px); }
 #nowPlaying .track { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-bottom: 12px; }
 .slot { display: flex; align-items: center; gap: 14px; min-width: 0; height: 56px; }
-#currentSlot { max-width: 920px; transition: opacity .5s, transform .8s cubic-bezier(.22, .8, .24, 1), max-width .8s; }
+#currentSlot { max-width: calc(var(--bar-w, 1184px) - 264px); transition: opacity .5s, transform .8s cubic-bezier(.22, .8, .24, 1), max-width .8s; }
 #cover, #nextCover, .ghost img { width: 56px; height: 56px; flex: none; object-fit: cover; }
 .track-names { flex: 1; min-width: 0; line-height: 1.35; }
 .track-names h1, .track-names div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -242,19 +245,19 @@ body.idle #clipBar { opacity: 0; pointer-events: none; }
 #playbackStatus.leading { color: var(--ember); }
 .progress-track { height: 3px; background: var(--line); }
 #progress { height: 3px; background: var(--ember); width: 0; }
-#timeline { width: 1184px; }
+#timeline { width: var(--bar-w, 1184px); }
 #nowPlaying #timeline { transition: width .8s cubic-bezier(.22, .8, .24, 1); }
 
 /* The next song, waiting at the golden section during the last seconds. */
-#nextSlot { position: absolute; left: 0; bottom: 0; width: 441px; opacity: 0; pointer-events: none; transform: translateX(1240px);
+#nextSlot { position: absolute; left: 0; bottom: 0; width: calc(var(--bar-w, 1184px) - var(--gold, 743px)); opacity: 0; pointer-events: none; transform: translateX(calc(var(--bar-w, 1184px) + 56px));
   transition: transform .8s cubic-bezier(.22, .8, .24, 1), opacity .5s; }
 #nextSlot::before { content: ''; position: absolute; left: -16px; top: 4px; bottom: 7px; width: 3px; background: var(--ember); }
 #nextSlot .slot { margin-bottom: 12px; }
 .soon-label { color: var(--ember); font-size: 12px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; }
-.soon #nextSlot { opacity: 1; transform: translateX(743px); }
-.soon #currentSlot { opacity: .55; transform: translateX(-8px); max-width: 480px; }
-.soon #trackControls { transform: translateX(-492px); }
-.soon #timeline { width: 719px; }
+.soon #nextSlot { opacity: 1; transform: translateX(var(--gold, 743px)); }
+.soon #currentSlot { opacity: .55; transform: translateX(-8px); max-width: calc(var(--gold, 743px) - 263px); }
+.soon #trackControls { transform: translateX(calc(-1 * (var(--bar-w, 1184px) - var(--gold, 743px) + 51px))); }
+.soon #timeline { width: calc(var(--gold, 743px) - 24px); }
 .instant, .instant * { transition: none !important; }
 
 /* The song that is being pushed out. */
@@ -527,3 +530,11 @@ body.idle #clipBar { opacity: 0; pointer-events: none; }
 .turn-card[aria-pressed="true"] { box-shadow: inset 4px 0 0 var(--ember); }
 #autopilotName { color: var(--ember); font: 12px Orienta, Arial, sans-serif; letter-spacing: .16em; text-transform: uppercase; }
 .song-list li.suggestion b { font-weight: 400; }
+
+/* Scroll bars like on a Mac: thin, round, and only a thumb without a track or arrows. */
+::-webkit-scrollbar { width: 10px; height: 10px; background: transparent; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+::-webkit-scrollbar-thumb { min-height: 36px; border: 3px solid transparent; border-radius: 6px; background: rgba(238, 234, 240, .28) padding-box; }
+::-webkit-scrollbar-thumb:hover { background: rgba(238, 234, 240, .5) padding-box; }
+::-webkit-scrollbar-thumb:active { background: var(--ember) padding-box; }

@@ -309,6 +309,7 @@ app.whenReady().then(async () => {
   registerHandler('party:share-clear', () => withParty((server) => server.clearShare(), null));
   registerHandler('party:take', () => withParty((server) => (server.queue.list()[0]?.uri ? null : server.queue.takeNext()), null));
   registerHandler('party:now', (info) => withParty((server) => server.setNowPlaying(info)));
+  registerHandler('app:quit', () => app.quit());
   registerHandler('fullscreen', (on) => mainWindow.setFullScreen(on === undefined ? !mainWindow.isFullScreen() : on));
   registerHandler('app:version', () => app.getVersion());
   registerHandler('fullscreen:state', () => mainWindow.isFullScreen());

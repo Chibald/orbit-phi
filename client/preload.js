@@ -89,6 +89,7 @@ contextBridge.exposeInMainWorld('orbit', {
   version: () => ipcRenderer.invoke('app:version'),
   onLine: listen('spotify-line:changed'),
   fullscreen: call('fullscreen'),
+  quit: call('app:quit'),
   isFullscreen: call('fullscreen:state'),
   onFullscreen: listen('window:fullscreen'),
   platform: process.platform
