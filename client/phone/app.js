@@ -195,13 +195,14 @@ function renderShare() {
 
 // ---------- the sheet for a website or photos ----------
 const ADD_TITLES = { site: 'website', photos: 'foto\'s', browse: 'jouw foto\'s' };
-const MAX_PHOTOS = 10;
+const MAX_PHOTOS = 25;
 let photos = []; // small copies of the chosen pictures, as data addresses
 let photoIndex = 0;
 
 function showAdd(name) {
   for (const view of document.querySelectorAll('.add-view')) view.hidden = view.dataset.add !== name;
   byId('addTitle').textContent = ADD_TITLES[name];
+  byId('addSheet').dataset.view = name;
 }
 
 function openAdd(name) {
@@ -758,6 +759,8 @@ for (const dialog of document.querySelectorAll('dialog')) {
   dialog.addEventListener('close', () => byId('app').append(byId('toast')));
   // A tap beside the sheet closes it.
   dialog.addEventListener('click', (event) => {
+    // The photos being browsed stay: a tap beside the sheet by accident would lose them from the phone.
+    if (dialog.dataset.view === 'browse' && dialog.open) return;
     if (event.target === dialog && event.clientY < dialog.getBoundingClientRect().top) dialog.close();
   });
 }

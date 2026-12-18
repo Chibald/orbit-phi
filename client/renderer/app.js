@@ -500,7 +500,11 @@ async function poll() {
       const key = `${state.artist}|${state.title}`.toLowerCase();
       // The previous song is over and somebody asked for something: that goes first.
       const isPromised = key !== current.key && party.hasPromise(); // Spotify goes on with a request itself
-      if (key !== current.key) api.lineStarted({ title: state.title, artist: state.artist });
+      if (key !== current.key) {
+        // So the debug screen shows the order of things when the screen and Spotify disagree.
+        debugScreen.log(`spotify speelt: ${state.artist} - ${state.title} (wachtrij ${party.line.length}, verzoeken ${party.items.length})`);
+        api.lineStarted({ title: state.title, artist: state.artist });
+      }
       if (!isPromised && key !== current.key && current.key && party.items.length && playerReady && await party.startNext()) return;
       if (key !== current.key) loadTrack(state, key);
       else syncClip(state);

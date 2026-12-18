@@ -3,7 +3,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { cleanUrl, normalizeGames, isSameSite, createGames } = require('../lib/games');
+const { BUILT_IN, cleanUrl, normalizeGames, isSameSite, createGames } = require('../lib/games');
 
 const folder = () => fs.mkdtempSync(path.join(os.tmpdir(), 'orbit-games-'));
 
@@ -13,10 +13,11 @@ test('only plain web addresses are accepted', () => {
   for (const bad of ['', 'kurve', 'javascript:alert(1)', 'file:///etc/passwd', 'https://user:pw@example.com', null, 5]) assert.strictEqual(cleanUrl(bad), '');
 });
 
-test('the known games are always listed, with an address once one is saved', () => {
-  assert.deepStrictEqual(normalizeGames({}).map((game) => [game.id, game.url, game.custom]), [['kurve-phi', '', false], ['deadbeat-rally', '', false], ['conquest-phi', '', false]]);
+test('the known games are always listed, with their own address unless one is saved', () => {
+  assert.deepStrictEqual(normalizeGames({}).map((game) => [game.id, game.url, game.custom]), BUILT_IN.map((game) => [game.id, game.url, false]));
+  assert.ok(BUILT_IN.every((game) => cleanUrl(game.url) === game.url));
   assert.strictEqual(normalizeGames({ urls: { 'kurve-phi': 'https://a.example.com/' } })[0].url, 'https://a.example.com/');
-  assert.strictEqual(normalizeGames({ urls: { 'kurve-phi': 'nonsense' } })[0].url, '');
+  assert.strictEqual(normalizeGames({ urls: { 'kurve-phi': 'nonsense' } })[0].url, BUILT_IN[0].url);
 });
 
 test('added games are checked: name, id and a usable address', () => {
@@ -37,8 +38,8 @@ test('addresses are saved per game and an empty one clears it', () => {
   assert.strictEqual(games.setUrl('kurve-phi', 'not an address'), null);
   assert.strictEqual(games.setUrl('nope', 'https://a.example.com/'), null);
   assert.strictEqual(games.urlOf('kurve-phi'), 'https://a.example.com/');
-  games.setUrl('kurve-phi', '');
-  assert.strictEqual(games.urlOf('kurve-phi'), '');
+  games.setUrl('kurve-phi', ''); // an empty address brings back the game's own
+  assert.strictEqual(games.urlOf('kurve-phi'), BUILT_IN[0].url);
 });
 
 test('a new game can be added, changed and removed, the known ones cannot be removed', () => {

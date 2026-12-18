@@ -51,7 +51,7 @@ const SHARE_REFUSALS = {
   off: 'Delen op de tv staat nu uit.',
   blocked: 'Je kunt nu niets op de tv zetten.',
   wait: 'Je kunt elke 2 minuten één site delen.',
-  full: 'Er kunnen maximaal 10 foto\'s tegelijk.',
+  full: 'Er kunnen maximaal 25 foto\'s tegelijk.',
   gone: 'Iemand anders is nu op de tv.'
 };
 
@@ -124,7 +124,7 @@ function createPartyServer({ search = youtubeSearch.search, lookup = youtubeSear
     host: createRateLimit(100, 10000),
     wrongHost: createRateLimit(10, 60000),
     share: createRateLimit(10, 60000),
-    photo: createRateLimit(40, 60000),
+    photo: createRateLimit(60, 60000),
     browse: createRateLimit(120, 60000),
     catalog: createRateLimit(60, 60000)
   };

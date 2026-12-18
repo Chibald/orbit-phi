@@ -1,12 +1,12 @@
-// The games orbit can open. Three are known by name; their addresses and any other game are kept on this PC,
-// so the addresses of the games stay out of the code.
+// The games orbit can open. Three are known by name and address; an address can be changed on this PC,
+// and any other game is kept there too.
 const fs = require('node:fs');
 const path = require('node:path');
 
 const BUILT_IN = [
-  { id: 'kurve-phi', name: 'Kurve Phi' },
-  { id: 'deadbeat-rally', name: 'Deadbeat Rally' },
-  { id: 'conquest-phi', name: 'Conquest Phi' }
+  { id: 'kurve-phi', name: 'Kurve Phi', url: 'https://kurve-phi.ar-c9c.workers.dev/' },
+  { id: 'deadbeat-rally', name: 'Deadbeat Rally', url: 'https://deadbeat-rally.ar-c9c.workers.dev/' },
+  { id: 'conquest-phi', name: 'Conquest Phi', url: 'https://conquest-phi.ar-c9c.workers.dev/' }
 ];
 const MAX_CUSTOM = 12;
 
@@ -26,7 +26,8 @@ const cleanName = (value) => (typeof value === 'string' ? value.trim().replace(/
 
 // saved: { urls: { [id]: address }, custom: [{ id, name, url }] } as stored. Every game says if it can be removed.
 function normalizeGames(saved) {
-  const built = BUILT_IN.map((game) => ({ ...game, url: cleanUrl(saved?.urls?.[game.id]), custom: false }));
+  // An address that was set on this PC wins; without one the game keeps its own.
+  const built = BUILT_IN.map((game) => ({ ...game, url: cleanUrl(saved?.urls?.[game.id]) || game.url, custom: false }));
   const seen = new Set(BUILT_IN.map((game) => game.id));
   const custom = [];
   for (const game of Array.isArray(saved?.custom) ? saved.custom : []) {
@@ -92,4 +93,5 @@ function createGames(folder) {
   };
 }
 
-module.exports = { BUILT_IN, cleanUrl, normalizeGames, isSameSite, createGames };
+module.exports = {
+  BUILT_IN, cleanUrl, normalizeGames, isSameSite, createGames };

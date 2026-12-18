@@ -1,7 +1,7 @@
 // What guests may put on the TV (a website or a few photos) and who may not. Kept in memory only.
 const crypto = require('node:crypto');
 
-const MAX_PHOTOS = 10;
+const MAX_PHOTOS = 25;
 const MAX_PHOTO_BYTES = 600 * 1024;
 const SITE_WAIT_MS = 2 * 60 * 1000;
 const PHOTOS_EXPIRE_MS = 10 * 60 * 1000; // counted from the last time somebody did something with them

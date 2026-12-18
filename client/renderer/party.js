@@ -19,8 +19,12 @@ const party = {
   async handOver(moment) {
     if (this.handedFor === moment) return null;
     this.handedFor = moment;
-    const item = this.items.length ? await api.partyHandoff() : await api.autopilotHandoff();
-    if (!item) return null;
+    const wanted = this.items[0];
+    const item = wanted ? await api.partyHandoff() : await api.autopilotHandoff();
+    if (!item) {
+      if (wanted) debugScreen.log(`niet in de spotify-wachtrij gekomen: ${wanted.title} (${wanted.by})`);
+      return null;
+    }
     debugScreen.log(`in de spotify-wachtrij: ${item.title} (${item.by})`);
     return item;
   },
@@ -94,6 +98,7 @@ const party = {
     if (had) this.stop();
     const result = await api.lineJump({ uri: track.uri, title: track.title, by: track.by ?? track.artist, cover: track.cover }).catch(() => 'refused');
     this.setJumping(false);
+    debugScreen.log(`naar spotify-nummer: ${track.title} (${result})`);
     if (result === 'waiting') window.toast('spotify heeft het nummer nog niet: het staat klaar');
     if (result === 'refused') window.toast('spotify doet het niet: speelt er iets, en is de koppeling goed?');
     if (result !== 'ok' && had) await sendSpotifyCommand('play');
@@ -116,7 +121,10 @@ const party = {
   // Called on every poll while a queued song plays.
   follow(state) {
     // Someone pressed play in Spotify: Spotify wins.
-    if (state.available && state.playing && performance.now() - this.since > 4000) this.stop();
+    if (state.available && state.playing && performance.now() - this.since > 4000) {
+      debugScreen.log(`spotify wint van de wachtlijst: ${state.artist} - ${state.title}`);
+      this.stop();
+    }
   },
 
   render() {
