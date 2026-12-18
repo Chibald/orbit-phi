@@ -18,6 +18,7 @@ uniform vec4 uRays[${BEAMS}];   // origin x, origin y, direction x, direction y
 uniform vec4 uStyles[${BEAMS}]; // intensity, tone (0 ember, 1 ink), width, unused
 
 const float TAU = 6.2831853;
+uniform vec4 uView;      // the part of the stage that is drawn: x, y, width, height (more than the stage when it fills the screen)
 uniform float uRim;      // 1 shows the rippling rim around the gate, 0 leaves the room to the spectrum ring
 uniform vec3 uEmber;     // the accent colour: ember, or the colour of the clip
 #define EMBER uEmber
@@ -158,7 +159,7 @@ void shock(float radius) {
 
   const MAIN = `
 void main() {
-  vec2 q = vec2(gl_FragCoord.x, uSize.y - gl_FragCoord.y) * (1280.0 / uSize.x);
+  vec2 q = vec2(gl_FragCoord.x, uSize.y - gl_FragCoord.y) * (uView.z / uSize.x) + uView.xy;
   // A kick shakes the camera, except behind the QR code.
   float hit = min(uPunch, 1.5);
   vec2 jolt = vec2(sin(uMotion.x * 47.0), cos(uMotion.x * 61.0)) * hit * hit * 18.0 * (1.0 - uCenter.w);
@@ -178,7 +179,7 @@ void main() {
   // Calm where text has to be read: the bottom strip with the track, and on the QR screen the left side.
   float shade = uShow.z * (1.0 - 0.55 * smoothstep(565.0, 625.0, q.y));
   shade *= mix(1.0, mix(0.16, 1.0, smoothstep(470.0, 640.0, q.x)), uCenter.w);
-  shade *= 1.0 - 0.45 * smoothstep(0.55, 1.15, length((q - vec2(640.0, 360.0)) / vec2(760.0, 470.0)));
+  shade *= 1.0 - 0.45 * smoothstep(0.55, 1.15, length((q - uView.xy - uView.zw * 0.5) / (uView.zw * vec2(0.594, 0.653))));
   float lift = 1.0 + 0.3 * uPunch;
   float e = pow(ember, 1.25) * lift * shade, k = pow(ink, 1.25) * lift * shade;
   e = min(e, 1.0);
@@ -315,7 +316,7 @@ void scene(vec2 q, vec2 p, float radius, float angle) {
 }`
   };
 
-  const NAMES = ['uSize', 'uCenter', 'uMotion', 'uSound', 'uShow', 'uRays[0]', 'uStyles[0]', 'uPunch', 'uSnare', 'uEmber', 'uRim'];
+  const NAMES = ['uSize', 'uCenter', 'uMotion', 'uSound', 'uShow', 'uRays[0]', 'uStyles[0]', 'uPunch', 'uSnare', 'uEmber', 'uRim', 'uView'];
 
   // Returns a renderer, or null when this machine cannot do it in hardware.
   function createGlRenderer(canvas) {
@@ -363,12 +364,14 @@ void scene(vec2 q, vec2 p, float radius, float angle) {
       console.warn('No WebGL visuals:', error.message);
       return null;
     }
+    let view = { x0: 0, y0: 0, w: 1280, h: 720 };
     // The graphics driver can restart during a long evening.
     canvas.addEventListener('webglcontextlost', (event) => { event.preventDefault(); isLost = true; });
     canvas.addEventListener('webglcontextrestored', () => { build(); isLost = false; });
 
     return {
       kind: 'webgl',
+      setView(next) { view = next; },
       resize(width, height) {
         canvas.width = width;
         canvas.height = height;
@@ -392,6 +395,7 @@ void scene(vec2 q, vec2 p, float radius, float angle) {
         gl.uniform1f(uniforms[8], frame.snare);
         gl.uniform3fv(uniforms[9], frame.color);
         gl.uniform1f(uniforms[10], frame.rim);
+        gl.uniform4f(uniforms[11], view.x0, view.y0, view.w, view.h);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
       }
     };

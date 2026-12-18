@@ -48,6 +48,11 @@
       if (!hasOptions && !options.cycle && presets?.[options.preset]) load(options.preset, 0);
       hasOptions = true;
     }
+    if (event.data.type === 'size') {
+      canvas.width = Math.max(16, Math.min(1280, Math.round(Number(event.data.width)) || 640));
+      canvas.height = Math.max(16, Math.min(720, Math.round(Number(event.data.height)) || 360));
+      visualizer?.setRendererSize(canvas.width, canvas.height);
+    }
     if (event.data.type === 'play' && presets?.[event.data.name]) load(event.data.name, BLEND_SECONDS);
     if (event.data.type === 'color') {
       const tables = document.querySelectorAll('#tint feComponentTransfer > *');

@@ -1052,7 +1052,7 @@ function showAccount(account) {
 }
 
 // ---------- The facts server and updates (in the settings) ----------
-const FACTS_RESULTS = { ok: 'verbonden', none: 'vul adres en code in', refused: 'de code klopt niet', unreachable: 'server niet bereikbaar', invalid: 'het adres moet met https:// beginnen' };
+const FACTS_RESULTS = { ok: 'verbonden', none: 'vul adres en code in', refused: 'de code klopt niet', unreachable: 'server niet bereikbaar', invalid: 'het adres moet met https:// beginnen', code: 'vul bij een ander adres ook de code in' };
 
 async function showFactsServer() {
   const { url, hasCode } = await api.factsConfig();
@@ -1136,6 +1136,7 @@ function showVisualSettings() {
 function setVisualChoices(choices) {
   visualChoices = window.visualSettings.normalizeVisualSettings(choices);
   window.visuals.configure(visualChoices);
+  fitStage();
   clearTimeout(visualSaveTimer);
   visualSaveTimer = setTimeout(() => api.saveVisualSettings(visualChoices), 300);
 }
@@ -1206,9 +1207,19 @@ addEventListener('keydown', async (event) => {
   }
 });
 
+// The screens stay 16:9 on the stage, in the middle of the window and inside the free margin. The picture behind them
+// runs on to the edges of the window, or stops at the stage.
 function fitStage() {
-  const scale = Math.min(innerWidth / 1280, innerHeight / 720);
-  byId('stage').style.transform = `translate(${(innerWidth - 1280 * scale) / 2}px, ${(innerHeight - 720 * scale) / 2}px) scale(${scale})`;
+  const { fill, margin } = visualChoices?.screen || window.visualSettings.VISUAL_DEFAULTS.screen;
+  const room = 1 - 2 * margin / 100;
+  const scale = Math.min(innerWidth * room / 1280, innerHeight * room / 720);
+  const [left, top] = [(innerWidth - 1280 * scale) / 2, (innerHeight - 720 * scale) / 2];
+  const stage = byId('stage');
+  stage.style.transform = `translate(${left}px, ${top}px) scale(${scale})`;
+  const view = fill ? { x0: -left / scale, y0: -top / scale, w: innerWidth / scale, h: innerHeight / scale } : { x0: 0, y0: 0, w: 1280, h: 720 };
+  for (const [name, value] of [['x', view.x0], ['y', view.y0], ['w', view.w], ['h', view.h]]) stage.style.setProperty(`--view-${name}`, `${value}px`);
+  window.milkdrop.setAspect(view.w / view.h);
+  window.visuals.setView(view);
   window.visuals.resize(Math.min(3, scale * devicePixelRatio));
 }
 addEventListener('resize', fitStage);

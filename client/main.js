@@ -183,7 +183,10 @@ app.whenReady().then(async () => {
   registerHandler('update:install', () => updater.install());
   registerHandler('update:status', () => updater.status());
   registerHandler('facts:config', () => facts.settings());
-  registerHandler('facts:configure', async (settings) => (facts.configure(settings) ? facts.check() : 'invalid'));
+  registerHandler('facts:configure', async (settings) => {
+    const saved = facts.configure(settings);
+    return saved === 'ok' ? facts.check() : saved;
+  });
   registerHandler('facts:get', (artist, title) => facts.get(artist, title));
   registerHandler('facts:search', (query) => facts.search(query));
   registerHandler('facts:hide', (id) => facts.hide(id));

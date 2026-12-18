@@ -109,6 +109,7 @@
   let mood = 'wave', isPlaying = true, isListening = false;
   let lastTime = 0, beatClock = 0, surge = 0, lastFlash = -1000, lastPunch = -1000, flashAge = 10;
   let power = 0; // 0 in a quiet passage, 1 when the bass is fully there
+  let view = { x0: 0, y0: 0, w: 1280, h: 720 }; // the part of the stage that is drawn: all of it, or the whole window
   let pixelScale = 1, quality = 1, slowFrames = 0, frameCount = 0, lastQualityChange = 0;
   let workMs = 0, intervalMs = 1000 / 60;
 
@@ -326,8 +327,8 @@
     ringSpin = (ringSpin + dt * ringOptions.spin / 100 * 0.4) % TAU;
     const radius = window.spectrumRing.BASE_RADIUS * ringOptions.size / 100 * frame.scale;
     window.spectrumRing.layout(ringLevels.levels, { points: RING_POINTS, mirror: ringOptions.mirror, radius, spin: ringSpin }, ringShape);
-    ringContext.setTransform(ringScale, 0, 0, ringScale, 0, 0);
-    ringContext.clearRect(0, 0, 1280, 720);
+    ringContext.setTransform(ringScale, 0, 0, ringScale, -view.x0 * ringScale, -view.y0 * ringScale);
+    ringContext.clearRect(view.x0, view.y0, view.w, view.h);
     window.spectrumRing.draw(ringContext, ringShape, ringOptions, { x: frame.x, y: frame.y, radius, ember: frame.color, alpha: ringAlpha * frame.dim * (1 - 0.6 * frame.focus) });
   }
 
@@ -349,9 +350,9 @@
     }
     isSceneDrawn = true;
     sceneLevels.update(hasSound ? drumData : data, binHz, dt, 1, 0.45);
-    Object.assign(sceneInput, { time: time / 1000, dt, wave: hasSound ? samples : null, bass: frame.bass, punch: frame.punch, flash: frame.flash, snare: frame.snare, high: frame.high, energy: frame.energy, x: frame.x, y: frame.y, scale: frame.scale, color: frame.color });
-    sceneContext.setTransform(ringScale, 0, 0, ringScale, 0, 0);
-    sceneContext.clearRect(0, 0, 1280, 720);
+    Object.assign(sceneInput, { time: time / 1000, dt, wave: hasSound ? samples : null, bass: frame.bass, punch: frame.punch, flash: frame.flash, snare: frame.snare, high: frame.high, energy: frame.energy, x: frame.x, y: frame.y, scale: frame.scale, color: frame.color, view });
+    sceneContext.setTransform(ringScale, 0, 0, ringScale, -view.x0 * ringScale, -view.y0 * ringScale);
+    sceneContext.clearRect(view.x0, view.y0, view.w, view.h);
     // Behind lyrics and a fact the scenes stay quiet, so the text can be read.
     sceneQuiet += ((isTextShown ? 0.45 : 1) - sceneQuiet) * Math.min(1, dt * 3);
     const alpha = layerShare * frame.dim * (1 - 0.6 * frame.focus) * sceneQuiet;
@@ -361,17 +362,17 @@
 
   function applySize() {
     ringScale = Math.min(2, pixelScale);
-    if (sceneCanvas.width !== Math.round(1280 * ringScale)) {
-      sceneCanvas.width = Math.round(1280 * ringScale);
-      sceneCanvas.height = Math.round(720 * ringScale);
-    }
-    if (ringCanvas.width !== Math.round(1280 * ringScale)) {
-      ringCanvas.width = Math.round(1280 * ringScale);
-      ringCanvas.height = Math.round(720 * ringScale);
+    const [width, height] = [Math.round(view.w * ringScale), Math.round(view.h * ringScale)];
+    for (const canvas of [sceneCanvas, ringCanvas]) {
+      if (canvas.width !== width || canvas.height !== height) {
+        canvas.width = width;
+        canvas.height = height;
+      }
     }
     // No sharper than 720p: the picture is all soft light, and the clip needs the graphics chip too.
     const scale = Math.min(1, pixelScale) * quality;
-    renderer.resize(Math.round(1280 * scale), Math.round(720 * scale));
+    renderer.setView(view);
+    renderer.resize(Math.round(view.w * scale), Math.round(view.h * scale));
   }
 
   // When frames keep arriving late, draw fewer pixels; try again after a few minutes.
@@ -446,6 +447,11 @@
     },
     resize(pixels) {
       pixelScale = pixels;
+      applySize();
+    },
+    // The part of the stage the layers behind the screens draw: a bit more than 1280 x 720 when it fills a wider or taller window.
+    setView(next) {
+      view = next;
       applySize();
     },
     // On the QR screen the tunnel moves behind the centre of the code and everything calms down.

@@ -73,16 +73,20 @@
       }
     }
 
+    let view = { x0: 0, y0: 0, w: 1280, h: 720 };
+
     return {
       kind: '2d',
+      setView(next) { view = next; },
       resize(width, height) {
         canvas.width = width;
         canvas.height = height;
-        draw.setTransform(width / 1280, 0, 0, height / 720, 0, 0);
+        const k = width / view.w;
+        draw.setTransform(k, 0, 0, height / view.h, -view.x0 * k, -view.y0 * height / view.h);
       },
       begin() {
         draw.globalAlpha = 1;
-        draw.clearRect(0, 0, 1280, 720);
+        draw.clearRect(view.x0, view.y0, view.w, view.h);
       },
       draw(name, weight, frame, beams) {
         // No per-pixel masks here: the whole picture is calmer on the QR screen instead.
@@ -103,7 +107,7 @@
         if (frame.snare >= 0.04) {
           draw.fillStyle = '#eeeaf0';
           draw.globalAlpha = Math.min(1, weight * shade * frame.snare);
-          draw.fillRect(0, frame.y - 1 - 3 * frame.snare, 1280, 2 + 6 * frame.snare);
+          draw.fillRect(view.x0, frame.y - 1 - 3 * frame.snare, view.w, 2 + 6 * frame.snare);
         }
         draw.fillStyle = EMBER;
         for (let i = 3; i > 0; i--) {

@@ -55,3 +55,12 @@ test('the ring shows up now and then unless it is set to stay', () => {
   assert.strictEqual(normalizeVisualSettings({ ring: { presence: 'always' } }).ring.presence, 'always');
   assert.strictEqual(normalizeVisualSettings({ ring: { presence: 'x' } }).ring.presence, 'sometimes');
 });
+
+test('the screen fills the window by default and the safe margin stays within limits', () => {
+  const { normalizeVisualSettings } = require('../renderer/visual-settings');
+  assert.deepStrictEqual(normalizeVisualSettings({}).screen, { fill: true, margin: 0 });
+  assert.deepStrictEqual(normalizeVisualSettings({ screen: { fill: false, margin: 4 } }).screen, { fill: false, margin: 4 });
+  assert.strictEqual(normalizeVisualSettings({ screen: { margin: 50 } }).screen.margin, 10);
+  assert.strictEqual(normalizeVisualSettings({ screen: { margin: -3, fill: 'ja' } }).screen.margin, 0);
+  assert.strictEqual(normalizeVisualSettings({ screen: { fill: 'ja' } }).screen.fill, true);
+});

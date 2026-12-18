@@ -2,6 +2,7 @@
 (function () {
   // Numbers are percentages, except seconds and milliseconds. Flashes can only be turned down, for safety.
   const LIMITS = {
+    screen: { margin: [0, 10] },
     sound: { delay: [0, 500] },
     auto: { seconds: [10, 120] },
     scene: { seconds: [10, 180] },
@@ -10,6 +11,8 @@
     milkdrop: { strength: [10, 100], response: [25, 250], speed: [25, 200], seconds: [10, 120] }
   };
   const DEFAULTS = {
+    // fill: the picture behind the screens runs to the edges of the window; margin: percent of each side that stays free for text, for TVs that cut off their edges.
+    screen: { fill: true, margin: 0 },
     sound: { delay: 0 }, // milliseconds the picture waits for the sound, for speakers that play later than the computer
     auto: { enabled: false, seconds: 30 },
     // The picture next to the tunnel: 'auto' (the tunnel and a scene in turn), 'tunnel' or the name of one scene.

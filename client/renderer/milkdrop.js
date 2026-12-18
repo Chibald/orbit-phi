@@ -4,11 +4,14 @@
 
   let frame, options, isReady = false, hasFailed = false, lastSent = 0, shown = 0;
   let names = [], current = '';
+  let aspect = 16 / 9;
   let color = [0.918, 0.298, 0.212], sentColor = '';
   // The visuals screen follows which presets there are and which one plays.
   const announce = () => dispatchEvent(new Event('milkdrop-change'));
 
   const post = (message) => frame.contentWindow.postMessage(message, '*');
+  // A background of 360 lines, as wide as the window is.
+  const postSize = () => post({ type: 'size', width: Math.round(360 * aspect), height: 360 });
 
   function create() {
     frame = document.createElement('iframe');
@@ -38,6 +41,7 @@
       isReady = true;
       names = event.data.names;
       post({ type: 'options', options });
+      postSize();
       announce();
     }
     if (event.data.type === 'preset') {
@@ -54,6 +58,11 @@
     get isReady() { return isReady; },
     get names() { return names; },
     get current() { return current; },
+    setAspect(next) {
+      if (Math.abs(next - aspect) < 0.01) return;
+      aspect = next;
+      if (isReady) postSize();
+    },
     // The middle colour of the tint; only sent when it visibly changes.
     setColor(next) {
       color = next;

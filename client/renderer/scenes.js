@@ -1,7 +1,7 @@
 // The scenes next to the orbit tunnel: six pictures drawn in 2D that move to the same sound.
-// Each scene gets the same input and draws on a transparent canvas of 1280 x 720 stage pixels.
+// Each scene gets the same input and draws on a transparent canvas of stage pixels: 1280 x 720, or more when the picture fills the screen.
 (function (root) {
-  const W = 1280, H = 720;
+  let W = 1280, H = 720; // of the part of the stage that is drawn; set for every picture
   const TAU = Math.PI * 2;
   const NAMES = ['equalizer', 'speaker', 'scope', 'lava', 'glitch', 'grid'];
   const EMBER = [234, 76, 54];
@@ -12,7 +12,8 @@
   const tint = (input) => (input.color ? input.color.map((value) => value * 255) : EMBER);
 
   // input: { time (s), dt (s), levels (Float32Array 0..1, low to high), wave (Uint8Array), bass, punch, flash, snare,
-  //          high, energy (0..1), x, y, scale (where the middle is), color ([r, g, b] 0..1) }
+  //          high, energy (0..1), x, y, scale (where the middle is, in stage pixels), color ([r, g, b] 0..1),
+  //          view ({ x0, y0, w, h }: the part of the stage on the canvas) }
   function createScenes() {
     const peaks = new Float32Array(32);
     const blobs = Array.from({ length: 5 }, (_, i) => ({ phase: i * 1.7, speed: 0.17 + i * 0.05, size: 70 + i * 14 }));
@@ -170,12 +171,19 @@
     }
 
     const draw = { equalizer, speaker, scope, lava, glitch, grid };
+    const local = {};
     return {
       draw(ctx, name, input, alpha) {
         if (!draw[name] || alpha <= 0.003) return;
+        const view = input.view || { x0: 0, y0: 0, w: 1280, h: 720 };
+        W = view.w;
+        H = view.h;
+        // Every scene thinks in its own picture, from (0, 0) at the top left.
+        Object.assign(local, input, { x: input.x - view.x0, y: input.y - view.y0 });
         ctx.save();
+        ctx.translate(view.x0, view.y0);
         ctx.globalAlpha = clamp(alpha);
-        draw[name](ctx, input);
+        draw[name](ctx, local);
         ctx.restore();
       }
     };

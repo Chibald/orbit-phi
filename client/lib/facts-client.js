@@ -49,6 +49,7 @@ function createFactsClient({ folder, fetch = globalThis.fetch }) {
     return stored()[key] || null;
   }
 
+  const originOf = (url) => { try { return new URL(url).origin; } catch { return ''; } };
   const isServerUrl = (url) => /^https:\/\/[^\s/]+|^http:\/\/127\.0\.0\.1[:/]/.test(url);
 
   return {
@@ -57,15 +58,20 @@ function createFactsClient({ folder, fetch = globalThis.fetch }) {
       const { url, code } = readJson(configFile, {});
       return { url: url || '', hasCode: Boolean(code) };
     },
-    // An empty code keeps the one that is there. False when the address cannot be right.
+    // An empty code keeps the one that is there, but only for the same server: a code never goes to another address.
+    // 'ok', 'invalid' (the address cannot be right) or 'code' (a new address needs its own code).
     configure({ url, code } = {}) {
       const old = readJson(configFile, {});
-      const next = { url: String(url ?? '').trim().slice(0, 200).replace(/\/$/, ''), code: String(code ?? '').trim().slice(0, 200) || old.code || '' };
-      if (!isServerUrl(next.url)) return false;
+      const next = { url: String(url ?? '').trim().slice(0, 200).replace(/\/$/, ''), code: String(code ?? '').trim().slice(0, 200) };
+      if (!isServerUrl(next.url)) return 'invalid';
+      if (!next.code) {
+        if (!old.code || originOf(old.url) !== originOf(next.url)) return 'code';
+        next.code = old.code;
+      }
       fs.mkdirSync(folder, { recursive: true });
       fs.writeFileSync(configFile, JSON.stringify(next, null, 2));
       asked.clear();
-      return true;
+      return 'ok';
     },
     // 'ok', 'none' (nothing set up), 'refused' (wrong code) or 'unreachable'.
     async check() {

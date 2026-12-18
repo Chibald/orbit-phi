@@ -6,7 +6,8 @@ body { margin: 0; overflow: hidden; background: var(--bg); color: var(--text); f
 #stage { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; transform-origin: 0 0; }
 body.idle { cursor: none; }
 h1, h2 { margin: 0; color: var(--ink); font-family: Orienta, Arial, sans-serif; font-weight: 400; line-height: 1.15; }
-#visuals, #scene, #ring { position: absolute; inset: 0; width: 1280px; height: 720px; }
+/* The layers behind the screens: the stage, or the whole window when the picture fills it (set by fitStage). */
+#visuals, #scene, #ring, #milkdrop { position: absolute; left: var(--view-x, 0px); top: var(--view-y, 0px); width: var(--view-w, 1280px); height: var(--view-h, 720px); }
 #scene, #ring { pointer-events: none; }
 
 .button { min-height: 48px; padding: 0 22px; border: 0; cursor: pointer; background: var(--ember); color: var(--bg);
@@ -98,7 +99,7 @@ body.idle #clipBar { opacity: 0; pointer-events: none; }
 #timeline:hover .progress-track, #timeline:hover #progress { height: 8px; margin-bottom: -4px; }
 /* The quick menu, as high as the buttons at the right. Closed it is only the logo; open, a beam shoots
    out of it and unfolds into the bar. */
-#quickMenu { position: absolute; left: 0; top: 10px; width: 717px; height: 40px; display: flex; align-items: center; gap: 4px; padding-right: 10px; z-index: 3; pointer-events: none; }
+#quickMenu { position: absolute; left: 0; top: 10px; width: max-content; height: 40px; display: flex; align-items: center; gap: 4px; padding-right: 10px; z-index: 3; pointer-events: none; }
 #logo { position: relative; z-index: 3; width: 52px; height: 40px; flex: none; padding: 0; border: 0; background: transparent; cursor: pointer; pointer-events: auto; }
 #logo svg { position: absolute; left: -2px; top: -2px; width: 44px; height: 44px; transition: transform .9s cubic-bezier(.16, 1, .3, 1); }
 #logo[aria-expanded=true] svg { transform: translateX(6px) scale(.68); }
@@ -135,7 +136,9 @@ body.idle #clipBar { opacity: 0; pointer-events: none; }
 .menu-anchor { position: relative; height: 40px; }
 .menu-button { height: 40px; min-width: 40px; display: flex; align-items: center; justify-content: center; gap: 10px; padding: 0 14px; border: 0; background: transparent; cursor: pointer;
   color: var(--ink); font: 13px/1 Orienta, Arial, sans-serif; letter-spacing: .18em; text-transform: uppercase; }
-.menu-button:hover, .menu-button[aria-expanded=true] { background: var(--surface); }
+.menu-button:hover { background: var(--surface); }
+/* The button of an open drop-down has the colour of the drop-down, so the two are one piece. */
+.menu-button[aria-expanded=true] { background: var(--raised); color: var(--ember); box-shadow: 0 -2px 0 var(--ember) inset; }
 .line-icon { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 #queueCount { min-width: 20px; height: 20px; background: var(--ember); color: var(--bg); font: 12px/20px Orienta, Arial, sans-serif; letter-spacing: 0; }
 .switch { display: flex; gap: 2px; padding: 3px; background: var(--bg); }
@@ -282,7 +285,7 @@ body.idle #clipBar { opacity: 0; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { .wave, .menu-surface, .menu-surface::after, .menu-drop, #logo .core { animation: none !important; } * { transition: none !important; } .logo * { animation: none !important; } #splashLogo .phi { opacity: 0; } }
 
 /* The MilkDrop layer sits behind the orbit visualiser and leaves the strip with the track calm. */
-#milkdrop { position: absolute; inset: 0; width: 1280px; height: 720px; border: 0; opacity: 0; pointer-events: none;
+#milkdrop { border: 0; opacity: 0; pointer-events: none;
   -webkit-mask-image: linear-gradient(#000 74%, rgba(0,0,0,.35) 88%); }
 /* At the left, so the visuals stay in view while the sliders are moved. */
 #visualSettings { left: 48px; top: 88px; width: 388px; max-height: 505px; overflow-y: auto; padding: 14px 18px; display: grid; grid-template-columns: 1fr 140px; align-items: center; column-gap: 12px; row-gap: 2px; }

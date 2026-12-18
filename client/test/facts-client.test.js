@@ -37,15 +37,22 @@ test('the server is set up from the app, keeps the old code when none is given a
   const client = createFactsClient({ folder, fetch: async (url, options) => { seen.push([url, options.headers.Authorization]); return { ok: status === 200, status, json: async () => ({}) }; } });
   assert.strictEqual(await client.check(), 'none');
   assert.deepStrictEqual(client.settings(), { url: '', hasCode: false });
-  assert.strictEqual(client.configure({ url: 'http://evil.example', code: 'x' }), false);
-  assert.strictEqual(client.configure({ url: 'ftp://x', code: 'x' }), false);
-  assert.strictEqual(client.configure({ url: ' https://example.test/ ', code: 'geheim' }), true);
+  assert.strictEqual(client.configure({ url: 'http://evil.example', code: 'x' }), 'invalid');
+  assert.strictEqual(client.configure({ url: 'ftp://x', code: 'x' }), 'invalid');
+  assert.strictEqual(client.configure({ url: 'https://example.test', code: '' }), 'code'); // no code at all yet
+  assert.strictEqual(client.configure({ url: ' https://example.test/ ', code: 'geheim' }), 'ok');
   assert.deepStrictEqual(client.settings(), { url: 'https://example.test', hasCode: true });
   assert.strictEqual(await client.check(), 'ok');
   assert.deepStrictEqual(seen[0], ['https://example.test/search?q=a', 'Bearer geheim']);
-  assert.strictEqual(client.configure({ url: 'https://other.test', code: '' }), true); // the code stays
+  assert.strictEqual(client.configure({ url: 'https://example.test/', code: '' }), 'ok'); // same server: the code stays
   await client.check();
-  assert.deepStrictEqual(seen[1], ['https://other.test/search?q=a', 'Bearer geheim']);
+  assert.deepStrictEqual(seen[1], ['https://example.test/search?q=a', 'Bearer geheim']);
+  // Another address never gets the old code.
+  assert.strictEqual(client.configure({ url: 'https://other.test', code: '' }), 'code');
+  assert.strictEqual(client.settings().url, 'https://example.test');
+  assert.strictEqual(client.configure({ url: 'https://other.test', code: 'nieuw' }), 'ok');
+  await client.check();
+  assert.deepStrictEqual(seen[2], ['https://other.test/search?q=a', 'Bearer nieuw']);
   status = 401;
   assert.strictEqual(await client.check(), 'refused');
   status = 500;
