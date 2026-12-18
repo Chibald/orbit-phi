@@ -265,6 +265,11 @@
       <label for="security">beveiliging</label>
       <select id="security"><option value="wpa">WPA/WPA2/WPA3</option><option value="open">geen wachtwoord</option></select>
       <label class="checkbox"><input type="checkbox" id="showPassword">wachtwoord ook als tekst op tv tonen</label>
+      <label for="factsUrl">weetjes-server: adres</label>
+      <input id="factsUrl" maxlength="200" spellcheck="false" autocomplete="off" placeholder="https://…workers.dev">
+      <label for="factsCode">weetjes-server: toegangscode</label>
+      <input id="factsCode" type="password" maxlength="200" spellcheck="false" autocomplete="off">
+      <div class="row"><button class="button secondary" type="button" id="factsSave">bewaar en test</button><span id="factsStatus2"></span></div>
       </div><div class="column">
       <label class="checkbox"><input type="checkbox" id="audioSync">clips op geluid synchroniseren</label>
       <label for="extra">infopaneel</label>
@@ -276,6 +281,7 @@
       <label for="spotifyClientId">spotify client id (volgende clip alvast zoeken)</label>
       <input id="spotifyClientId" maxlength="32" spellcheck="false" autocomplete="off">
       <div class="row"><button class="button secondary" type="button" id="spotifyLink">koppel spotify</button><span id="spotifyLinkStatus"></span></div>
+      <div class="row"><button class="button secondary" type="button" id="updateButton">zoek naar update</button><span id="updateStatus"></span></div>
       </div></div>
       <p class="disclaimer">De weetjes zijn door AI samengevat uit Wikipedia (CC BY-SA) en kunnen fouten bevatten. Met W haal je een fout weetje weg. De karaoketeksten komen van LRCLIB.</p>
       <div class="row"><button class="button" type="submit">bewaar</button><button class="button secondary" type="button" data-close>sluit</button><button class="button secondary" type="button" data-open="factsBrowser">weetjes bekijken</button></div>

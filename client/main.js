@@ -173,6 +173,17 @@ app.whenReady().then(async () => {
 
   const account = createSpotifyAccount({ folder: app.getPath('userData'), safeStorage, openLogin: openSpotifyLogin });
   const facts = createFactsClient({ folder: app.getPath('userData') });
+  // Only the installed app has something to update; from the sources the updater package is not even loaded.
+  const updater = createUpdater({
+    autoUpdater: app.isPackaged ? require('electron-updater').autoUpdater : null, isPackaged: app.isPackaged,
+    notify: (version) => toScreen('update:ready', version), changed: (status) => toScreen('update:state', status),
+    log: (line) => console.log(`orbit: ${line}`)
+  });
+  registerHandler('update:check', () => updater.check());
+  registerHandler('update:install', () => updater.install());
+  registerHandler('update:status', () => updater.status());
+  registerHandler('facts:config', () => facts.settings());
+  registerHandler('facts:configure', async (settings) => (facts.configure(settings) ? facts.check() : 'invalid'));
   registerHandler('facts:get', (artist, title) => facts.get(artist, title));
   registerHandler('facts:search', (query) => facts.search(query));
   registerHandler('facts:hide', (id) => facts.hide(id));
@@ -333,11 +344,7 @@ app.whenReady().then(async () => {
   });
   mainWindow.webContents.on('will-navigate', (event) => event.preventDefault());
   mainWindow.loadURL(origin);
-  // Only in the installed app; the updater package is not even loaded from the sources.
-  if (app.isPackaged) {
-    createUpdater({ autoUpdater: require('electron-updater').autoUpdater, isPackaged: true,
-      notify: (version) => toScreen('update:ready', version), log: (line) => console.log(`orbit: ${line}`) }).start();
-  }
+  updater.start();
   createWebScreen({ window: mainWindow, registerHandler, folder: app.getPath('userData') });
 });
 

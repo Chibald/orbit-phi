@@ -49,7 +49,36 @@ function createFactsClient({ folder, fetch = globalThis.fetch }) {
     return stored()[key] || null;
   }
 
+  const isServerUrl = (url) => /^https:\/\/[^\s/]+|^http:\/\/127\.0\.0\.1[:/]/.test(url);
+
   return {
+    // What is set up; the code itself never leaves this module.
+    settings() {
+      const { url, code } = readJson(configFile, {});
+      return { url: url || '', hasCode: Boolean(code) };
+    },
+    // An empty code keeps the one that is there. False when the address cannot be right.
+    configure({ url, code } = {}) {
+      const old = readJson(configFile, {});
+      const next = { url: String(url ?? '').trim().slice(0, 200).replace(/\/$/, ''), code: String(code ?? '').trim().slice(0, 200) || old.code || '' };
+      if (!isServerUrl(next.url)) return false;
+      fs.mkdirSync(folder, { recursive: true });
+      fs.writeFileSync(configFile, JSON.stringify(next, null, 2));
+      asked.clear();
+      return true;
+    },
+    // 'ok', 'none' (nothing set up), 'refused' (wrong code) or 'unreachable'.
+    async check() {
+      try {
+        const server = config();
+        if (!server) return 'none';
+        const response = await fetch(`${server.url}/search?q=a`, { headers: { Authorization: `Bearer ${server.code}` }, signal: AbortSignal.timeout(8000) });
+        if (response.status === 401 || response.status === 403) return 'refused';
+        return response.ok ? 'ok' : 'unreachable';
+      } catch {
+        return 'unreachable';
+      }
+    },
     async search(query, lang = 'nl') {
       try {
         return await call(`/search?${new URLSearchParams({ q: String(query || '').slice(0, 100), lang: String(lang).slice(0, 5) })}`);

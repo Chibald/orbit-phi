@@ -903,6 +903,9 @@ async function showPage(name) {
     byId('showPassword').checked = settings.showPassword;
     byId('audioSync').checked = settings.audioSync;
     showAccount(await api.accountStatus());
+    showFactsServer();
+    version = await api.version().catch(() => '?');
+    showUpdate(await api.updateStatus());
   }
   if (name === 'wifi') {
     const ready = Boolean(settings.ssid);
@@ -1047,6 +1050,42 @@ function showAccount(account) {
   byId('spotifyLinkStatus').textContent = account.problem || (!account.connected ? `redirect uri: ${account.redirectUri}`
     : account.canControl ? 'gekoppeld' : 'gekoppeld; ontkoppel en koppel opnieuw om nummers aan te vragen');
 }
+
+// ---------- The facts server and updates (in the settings) ----------
+const FACTS_RESULTS = { ok: 'verbonden', none: 'vul adres en code in', refused: 'de code klopt niet', unreachable: 'server niet bereikbaar', invalid: 'het adres moet met https:// beginnen' };
+
+async function showFactsServer() {
+  const { url, hasCode } = await api.factsConfig();
+  byId('factsUrl').value = url;
+  byId('factsCode').value = '';
+  byId('factsCode').placeholder = hasCode ? 'ingesteld; leeg laten om te houden' : '';
+  byId('factsStatus2').textContent = '';
+}
+
+byId('factsSave').addEventListener('click', async () => {
+  byId('factsStatus2').textContent = 'testen…';
+  const result = await api.configureFacts({ url: byId('factsUrl').value, code: byId('factsCode').value }).catch(() => 'unreachable');
+  byId('factsStatus2').textContent = FACTS_RESULTS[result] || result;
+  if (result === 'ok') showFactsServer().then(() => { byId('factsStatus2').textContent = FACTS_RESULTS.ok; });
+});
+
+let version = '';
+function showUpdate({ state, version: found }) {
+  const texts = {
+    dev: `versie ${version}, updaten kan alleen in de geïnstalleerde app`, idle: `versie ${version}`, checking: 'zoeken…',
+    latest: `versie ${version}, de nieuwste`, error: 'zoeken lukt niet, controleer internet',
+    downloading: `versie ${found} wordt opgehaald…`, ready: `versie ${found} staat klaar`
+  };
+  byId('updateStatus').textContent = texts[state] ?? '';
+  byId('updateButton').textContent = state === 'ready' ? 'installeer nu' : 'zoek update';
+  byId('updateButton').dataset.state = state;
+  byId('updateButton').disabled = state === 'checking' || state === 'downloading' || state === 'dev';
+}
+api.onUpdateState(showUpdate);
+byId('updateButton').addEventListener('click', async () => {
+  if (byId('updateButton').dataset.state === 'ready') return api.installUpdate();
+  showUpdate(await api.checkUpdate());
+});
 
 byId('spotifyLink').addEventListener('click', async () => {
   if (byId('spotifyLink').dataset.connected) return showAccount(await api.accountDisconnect());

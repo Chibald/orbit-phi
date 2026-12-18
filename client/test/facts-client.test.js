@@ -28,3 +28,26 @@ test('does nothing without a server', async () => {
   const client = createFactsClient({ folder: path.join(os.tmpdir(), 'orbit-none'), fetch: () => assert.fail('no request') });
   assert.strictEqual(await client.get('Blur', 'Song 2'), null);
 });
+
+test('the server is set up from the app, keeps the old code when none is given and tests the link', async (t) => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'orbit-facts-config-'));
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+  let status = 200;
+  const seen = [];
+  const client = createFactsClient({ folder, fetch: async (url, options) => { seen.push([url, options.headers.Authorization]); return { ok: status === 200, status, json: async () => ({}) }; } });
+  assert.strictEqual(await client.check(), 'none');
+  assert.deepStrictEqual(client.settings(), { url: '', hasCode: false });
+  assert.strictEqual(client.configure({ url: 'http://evil.example', code: 'x' }), false);
+  assert.strictEqual(client.configure({ url: 'ftp://x', code: 'x' }), false);
+  assert.strictEqual(client.configure({ url: ' https://example.test/ ', code: 'geheim' }), true);
+  assert.deepStrictEqual(client.settings(), { url: 'https://example.test', hasCode: true });
+  assert.strictEqual(await client.check(), 'ok');
+  assert.deepStrictEqual(seen[0], ['https://example.test/search?q=a', 'Bearer geheim']);
+  assert.strictEqual(client.configure({ url: 'https://other.test', code: '' }), true); // the code stays
+  await client.check();
+  assert.deepStrictEqual(seen[1], ['https://other.test/search?q=a', 'Bearer geheim']);
+  status = 401;
+  assert.strictEqual(await client.check(), 'refused');
+  status = 500;
+  assert.strictEqual(await client.check(), 'unreachable');
+});
