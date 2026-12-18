@@ -884,13 +884,15 @@ async function showPage(name) {
   if (name === 'played') name = 'requests';
   page = name;
   window.quickMenu.close();
-  for (const id of ['settings', 'wifi', 'join', 'clips', 'visualSettings', 'find', 'requests', 'factsBrowser', 'styles', 'turn']) byId(id).hidden = name !== id;
+  for (const id of ['settings', 'wifi', 'join', 'clips', 'visualSettings', 'find', 'requests', 'factsBrowser', 'styles', 'turn', 'games', 'gamesManage']) byId(id).hidden = name !== id;
   byId('findSide').hidden = name !== 'find';
   if (name === 'find') await window.requestScreens.showSearch();
   if (name === 'requests') await window.requestScreens.showRequests(tab);
   if (name === 'factsBrowser') window.factsBrowser.show();
   if (name === 'styles') await window.styleScreen.show();
   if (name === 'turn') window.styleScreen.render();
+  if (name === 'games') await window.gamesScreen.show();
+  if (name === 'gamesManage') await window.gamesScreen.showManage();
   if (name === 'join') await showJoin('guest');
   if (name === 'clips') await showProfiles();
   const isQr = name === 'wifi' || name === 'join';
@@ -1018,6 +1020,11 @@ debugScreen.attach(byId('debug'), () => {
     geluid: current.hasClipAudio ? 'clip' : 'spotify',
     sfeer: current.mood,
     visuals: `${window.visuals.stats().renderer} · ${Math.round(window.visuals.stats().tempo || 0)} bpm · bass ${Math.round(window.visuals.stats().power * 100)}%`,
+    'fps visuals': `${window.visuals.stats().fps} (max ${visualChoices?.performance.fps})`,
+    tekentijd: `${window.visuals.stats().workMs.toFixed(1)} ms per beeld`,
+    kwaliteit: `${Math.round(window.visuals.stats().quality * 100)}% x scherpte ${visualChoices?.performance.resolution}% = ${window.visuals.stats().size} px`,
+    videokaart: window.visuals.stats().gpu || 'onbekend',
+    venster: `${innerWidth} x ${innerHeight} (schaal ${devicePixelRatio})`,
     wachtlijst: party.item ? `speelt: ${party.item.title} (+${party.items.length})` : `${party.items.length} nummers`,
     'op tv': window.webScreen.isOpen ? 'open' : 'dicht'
   };
@@ -1171,6 +1178,19 @@ byId('visualSettings').addEventListener('input', (event) => {
   showVisualSettings();
   render();
 });
+byId('visualSettings').addEventListener('click', (event) => {
+  const name = event.target.dataset?.preset;
+  if (!name) return;
+  setVisualChoices(window.visualSettings.applyPreset(visualChoices, name));
+  showVisualSettings();
+  render();
+});
+// The speed of the picture, for a computer that has trouble keeping up.
+setInterval(() => {
+  const show = Boolean(visualChoices?.performance.showFps);
+  byId('fpsBadge').hidden = !show;
+  if (show) byId('fpsBadge').textContent = `${window.visuals.stats().fps} fps`;
+}, 500);
 byId('visualDefaults').addEventListener('click', () => {
   setVisualChoices(window.visualSettings.VISUAL_DEFAULTS);
   showVisualSettings();

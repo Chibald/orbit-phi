@@ -64,3 +64,14 @@ test('the screen fills the window by default and the safe margin stays within li
   assert.strictEqual(normalizeVisualSettings({ screen: { margin: -3, fill: 'ja' } }).screen.margin, 0);
   assert.strictEqual(normalizeVisualSettings({ screen: { fill: 'ja' } }).screen.fill, true);
 });
+
+test('the performance choices keep to their limits and the presets only change what costs speed', () => {
+  assert.deepStrictEqual(VISUAL_DEFAULTS.performance, { resolution: 100, fps: '60', adapt: true, showFps: false });
+  assert.strictEqual(normalizeVisualSettings({ performance: { resolution: 5 } }).performance.resolution, 40);
+  assert.strictEqual(normalizeVisualSettings({ performance: { fps: '45' } }).performance.fps, '60');
+  const { applyPreset } = require('../renderer/visual-settings');
+  const weak = applyPreset({ ...VISUAL_DEFAULTS, milkdrop: { ...VISUAL_DEFAULTS.milkdrop, enabled: true }, performance: { ...VISUAL_DEFAULTS.performance, showFps: true } }, 'weak');
+  assert.deepStrictEqual([weak.performance.resolution, weak.performance.fps, weak.performance.showFps, weak.milkdrop.enabled], [50, '30', true, false]);
+  assert.strictEqual(applyPreset(VISUAL_DEFAULTS, 'strong').milkdrop.enabled, VISUAL_DEFAULTS.milkdrop.enabled);
+  assert.strictEqual(applyPreset(VISUAL_DEFAULTS, 'nope'), VISUAL_DEFAULTS);
+});

@@ -2,6 +2,7 @@
 // Where the server is and the access code are in facts-server.json in orbit's own folder.
 const fs = require('node:fs');
 const path = require('node:path');
+const { redirectLink } = require('./join-link');
 
 const TIMEOUT_MS = 30000; // the server may still have to write them
 const CACHE_LIMIT = 1000;
@@ -11,6 +12,7 @@ function createFactsClient({ folder, fetch = globalThis.fetch }) {
   const cacheFile = path.join(folder, 'facts-cache.json');
   const asked = new Map(); // one request per song and run
   let cache;
+  let redirectCheck = { time: 0, works: false };
 
   const readJson = (file, fallback) => {
     try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return fallback; }
@@ -71,7 +73,24 @@ function createFactsClient({ folder, fetch = globalThis.fetch }) {
       fs.mkdirSync(folder, { recursive: true });
       fs.writeFileSync(configFile, JSON.stringify(next, null, 2));
       asked.clear();
+      redirectCheck = { time: 0, works: false };
       return 'ok';
+    },
+    // The link for the QR code of "meedoen": through the server when that does its part, otherwise the address itself.
+    // The server may be an older version that has no /go yet, so that is tried first.
+    async joinLink(lanUrl) {
+      const server = config();
+      const link = server ? redirectLink(server.url, lanUrl) : lanUrl;
+      if (link === lanUrl) return lanUrl;
+      if (!(Date.now() - redirectCheck.time < 300000)) {
+        try {
+          const response = await fetch(`${server.url}/go?to=192.168.1.2:8898`, { redirect: 'manual', signal: AbortSignal.timeout(4000) });
+          redirectCheck = { time: Date.now(), works: response.status === 302 || response.type === 'opaqueredirect' };
+        } catch {
+          redirectCheck = { time: Date.now(), works: false };
+        }
+      }
+      return redirectCheck.works ? link : lanUrl;
     },
     // 'ok', 'none' (nothing set up), 'refused' (wrong code) or 'unreachable'.
     async check() {

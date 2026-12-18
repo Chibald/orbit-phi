@@ -505,8 +505,8 @@ body.idle #clipBar { opacity: 0; pointer-events: none; }
 #menuStyle .style-option[aria-pressed="true"] { box-shadow: inset 3px 0 0 var(--ember); }
 #menuStyle .style-option[aria-pressed="true"] b { color: var(--ember); }
 #menuStyle .hint { margin: 4px 16px; color: var(--muted); font-size: 12px; }
-#styles, #turn { left: 120px; top: 86px; width: 1040px; height: 590px; padding: 20px 28px; display: flex; flex-direction: column; gap: 10px; }
-#styles[hidden], #turn[hidden] { display: none; }
+#styles, #turn, #games, #gamesManage { left: 120px; top: 86px; width: 1040px; height: 590px; padding: 20px 28px; display: flex; flex-direction: column; gap: 10px; }
+#styles[hidden], #turn[hidden], #games[hidden], #gamesManage[hidden] { display: none; }
 #stylesBody { display: flex; gap: 30px; flex: 1; min-height: 0; }
 .style-column { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 8px; overflow-y: auto; }
 .style-column.wide { flex: 1.5; }
@@ -538,3 +538,37 @@ body.idle #clipBar { opacity: 0; pointer-events: none; }
 ::-webkit-scrollbar-thumb { min-height: 36px; border: 3px solid transparent; border-radius: 6px; background: rgba(238, 234, 240, .28) padding-box; }
 ::-webkit-scrollbar-thumb:hover { background: rgba(238, 234, 240, .5) padding-box; }
 ::-webkit-scrollbar-thumb:active { background: var(--ember) padding-box; }
+
+/* The games: big pictures to choose from, three in a row; more of them wrap and scroll. */
+#gameCards { flex: 1; min-height: 0; display: grid; grid-template-columns: 1.618fr 1fr; grid-auto-rows: 190px; gap: 20px; align-content: start; overflow-y: auto; padding: 4px; }
+/* The first game is the big one: its width is the golden section of the row. */
+.game-card:first-child { grid-row: span 2; }
+.game-card { position: relative; display: block; padding: 0; border: 0; cursor: pointer; overflow: hidden; text-align: left; color: var(--ink); background: var(--raised);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 22px), calc(100% - 22px) 100%, 0 100%); }
+.game-card .art { display: block; width: 100%; height: 100%; object-fit: cover; background: var(--surface); transition: transform .6s cubic-bezier(.16, 1, .3, 1); }
+.game-card .art.empty { display: flex; align-items: center; justify-content: center; color: var(--strong); font: 96px Orienta, Arial, sans-serif; }
+.game-card:hover .art { transform: scale(1.06); }
+.game-card .caption { position: absolute; left: 0; right: 0; bottom: 0; padding: 40px 18px 14px; background: linear-gradient(transparent, rgba(14, 14, 14, .92) 70%); }
+.game-card h3 { margin: 0; font: 22px/1.1 Orienta, Arial, sans-serif; color: var(--ink); }
+.game-card:first-child h3 { font-size: 34px; }
+.game-card .play { display: block; margin-top: 6px; color: var(--ember); font: 12px Orienta, Arial, sans-serif; letter-spacing: .18em; text-transform: uppercase; }
+.game-card::after { content: ''; position: absolute; left: 0; bottom: 0; height: 3px; width: 0; background: var(--ember); transition: width .4s cubic-bezier(.16, 1, .3, 1); }
+.game-card:hover::after, .game-card:focus-visible::after { width: 100%; }
+.game-card:disabled { cursor: default; opacity: .5; }
+.game-card:disabled:hover .art { transform: none; }
+#games .message { min-height: 20px; color: var(--ember); font-size: 13px; }
+
+/* Managing the games: a row for each game, and a row to add one. */
+#gameRows { max-height: 300px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+.manage-row { display: grid; grid-template-columns: 200px 1fr auto auto; gap: 10px; align-items: center; }
+.manage-row .name { color: var(--ink); font: 18px Orienta, Arial, sans-serif; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#gameAdd { grid-template-columns: 200px 1fr auto; }
+.manage-row input { min-width: 0; height: 40px; padding: 0 12px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: 14px 'Open Sans', Arial, sans-serif; }
+.manage-title { margin: 8px 0 0; padding-top: 12px; border-top: 1px solid var(--line); color: var(--muted); font: 13px Orienta, Arial, sans-serif; letter-spacing: .12em; text-transform: uppercase; }
+#gamesManage .message { min-height: 20px; color: var(--ember); font-size: 13px; }
+.button:disabled { opacity: .4; cursor: default; filter: none; }
+
+/* The speed of the picture, in the corner of the window. */
+#fpsBadge { position: fixed; right: 10px; top: 10px; z-index: 6; padding: 4px 10px; background: rgba(14, 14, 14, .8); color: var(--ink); font: 13px/1.4 ui-monospace, Menlo, Consolas, monospace; pointer-events: none; }
+#visualSettings .presets { grid-column: 1 / -1; display: flex; gap: 6px; margin: 4px 0; }
+#visualSettings .presets .button { flex: 1; padding: 0 8px; }

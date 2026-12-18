@@ -73,6 +73,7 @@
           <button type="button" class="button secondary small" id="menuQrLarge">groot op tv</button>
         </div>
       </div>
+      <div class="menu-item" style="--delay: 355ms"><button type="button" class="menu-button" data-open="games" title="games"><svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8h12a4 4 0 0 1 4 4v2a3 3 0 0 1-5.500 1.600L15.500 14h-7l-1 1.600A3 3 0 0 1 2 14v-2a4 4 0 0 1 4-4zM7 10.500v3M5.500 12h3M16 11.500v.01M18 12.500v.01"/></svg>games</button></div>
       <div class="menu-item" style="--delay: 370ms"><button type="button" class="menu-button" data-open="requests" title="wachtlijst" aria-label="Wachtlijst"><svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h12M4 12h12M4 18h8M19 14v6M16 17h6"/></svg><span id="queueCount" hidden></span></button></div>
       <div class="menu-item" style="--delay: 385ms"><button type="button" class="menu-button" id="infoToggle" aria-expanded="false" title="wat speelt er" aria-label="Wat speelt er"><svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg></button></div>
       <div class="menu-anchor">
@@ -88,6 +89,7 @@
           <button type="button" data-open="factsBrowser"><svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.500c.7.700 1 1.500 1 2.500h6c0-1 .3-1.800 1-2.500A6 6 0 0 0 12 3z"/></svg>weetjes bekijken</button>
           <h3>orbit</h3>
           <button type="button" data-open="settings"><svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.3 9.9 L22.1 10.4 L22.1 13.6 L19.3 14.1 L18.6 15.7 L20.3 18.0 L18.0 20.3 L15.7 18.6 L14.1 19.3 L13.6 22.1 L10.4 22.1 L9.9 19.3 L8.3 18.6 L6.0 20.3 L3.7 18.0 L5.4 15.7 L4.7 14.1 L1.9 13.6 L1.9 10.4 L4.7 9.9 L5.4 8.3 L3.7 6.0 L6.0 3.7 L8.3 5.4 L9.9 4.7 L10.4 1.9 L13.6 1.9 L14.1 4.7 L15.7 5.4 L18.0 3.7 L20.3 6.0 L18.6 8.3z"/><circle cx="12" cy="12" r="3.2"/></svg>instellingen</button>
+          <button type="button" data-open="gamesManage"><svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8h12a4 4 0 0 1 4 4v2a3 3 0 0 1-5.500 1.600L15.500 14h-7l-1 1.600A3 3 0 0 1 2 14v-2a4 4 0 0 1 4-4zM7 10.500v3M5.500 12h3M16 11.500v.01M18 12.500v.01"/></svg>games beheren</button>
           <button type="button" id="debugToggle"><svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 9h8v6a4 4 0 0 1-8 0zM9 5l1.500 2M15 5l-1.500 2M4 11h4M16 11h4M4 19l4-2M20 19l-4-2M12 9v10"/></svg>debug<kbd>D</kbd></button>
           <button type="button" id="quitApp" class="quit"><svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v9M6.500 6.500a8 8 0 1 0 11 0"/></svg><span>orbit afsluiten</span></button>
         </div>
@@ -164,6 +166,26 @@
     <div id="stylesBody"></div>
   </section>
 
+  <section id="games" class="panel" hidden>
+    <div class="sheet-head"><h2>games</h2><button class="button secondary small" data-close>sluit</button></div>
+    <p class="hint">Kies een spel. Het opent op dit scherm, de muziek speelt door. Escape sluit het spel weer.</p>
+    <div id="gameCards"></div>
+    <div id="gamesMessage" class="message"></div>
+  </section>
+
+  <section id="gamesManage" class="panel" hidden>
+    <div class="sheet-head"><h2>games beheren</h2><button class="button secondary small" data-close>sluit</button></div>
+    <p class="hint">Het adres van een spel aanpassen, of een ander spel toevoegen. Het verschijnt dan in het keuzescherm.</p>
+    <div id="gameRows"></div>
+    <h3 class="manage-title">spel toevoegen</h3>
+    <div id="gameAdd" class="manage-row">
+      <input type="text" id="gameAddName" placeholder="naam van het spel" maxlength="40" aria-label="Naam van het spel" spellcheck="false">
+      <input type="url" id="gameAddUrl" placeholder="https://…" aria-label="Adres van het spel" spellcheck="false">
+      <button type="button" class="button small" id="gameAddButton">toevoegen</button>
+    </div>
+    <div id="gameManageMessage" class="message"></div>
+  </section>
+
   <section id="turn" class="panel" hidden>
     <div class="sheet-head"><h2>andere kant op</h2><button class="button secondary small" data-close>sluit</button></div>
     <p id="turnIntro" class="hint"></p>
@@ -184,6 +206,19 @@
     <label for="screen-margin">veilige rand voor tekst <output></output></label>
     <input type="range" id="screen-margin" data-group="screen" data-key="margin" data-unit="%" step="1">
     <p class="hint">Snijdt je tv de randen af? Maak de rand groter tot je het hele menu ziet. Het beeld erachter loopt gewoon door.</p>
+    <h3>prestaties</h3>
+    <div class="presets" role="group" aria-label="Kies een stand voor je computer">
+      <button type="button" class="button secondary small" data-preset="strong">krachtig</button>
+      <button type="button" class="button secondary small" data-preset="average">gewoon</button>
+      <button type="button" class="button secondary small" data-preset="weak">zwak</button>
+    </div>
+    <label for="performance-resolution">scherpte van het beeld <output></output></label>
+    <input type="range" id="performance-resolution" data-group="performance" data-key="resolution" data-unit="%" step="5">
+    <label for="performance-fps">hoeveel beelden per seconde</label>
+    <select id="performance-fps" class="ring-pick" data-group="performance" data-key="fps"><option value="60">tot 60 (soepel)</option><option value="30">tot 30 (zuinig)</option></select>
+    <label class="checkbox"><input type="checkbox" id="performance-adapt" data-group="performance" data-key="adapt">zelf minder tekenen als het schokt</label>
+    <label class="checkbox"><input type="checkbox" id="performance-showFps" data-group="performance" data-key="showFps">fps in de hoek laten zien</label>
+    <p class="hint">Kies hierboven hoe sterk je videokaart is. De zwakke stand zet ook MilkDrop uit. Meer cijfers staan in het debugvenster (D).</p>
     <h3>timing</h3>
     <label for="sound-delay">beeld vertragen <output></output></label>
     <input type="range" id="sound-delay" data-group="sound" data-key="delay" data-unit=" ms" step="10">
@@ -252,6 +287,7 @@
   </section>
 
   <pre id="debug" hidden></pre>
+  <div id="fpsBadge" hidden></div>
 
   <aside id="factCard" aria-live="polite" hidden>
     <header id="factHead">
@@ -388,6 +424,7 @@
 <script src="played.js"></script>
 <script src="requests.js"></script>
 <script src="style-screen.js"></script>
+<script src="games-screen.js"></script>
 <script src="search.js"></script>
 <script src="quick-menu.js"></script>
 <script src="app.js"></script>

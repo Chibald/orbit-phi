@@ -25,7 +25,7 @@
   }
 
   function render() {
-    const values = Object.entries({ ...source(), 'beelden/s': fps });
+    const values = Object.entries({ ...source(), 'scherm beelden/s': fps });
     // Who has scrolled to the newest lines stays there.
     const atEnd = panel.scrollTop > 0 && panel.scrollTop + panel.clientHeight >= panel.scrollHeight - 4;
     panel.textContent = [

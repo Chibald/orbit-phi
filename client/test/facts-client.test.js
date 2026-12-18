@@ -58,3 +58,24 @@ test('the server is set up from the app, keeps the old code when none is given a
   status = 500;
   assert.strictEqual(await client.check(), 'unreachable');
 });
+
+test('the scan link uses the server only when the server can pass it on', async (t) => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'orbit-facts-'));
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+  const lan = 'http://192.168.1.5:8898/#host=abc';
+  const none = createFactsClient({ folder, fetch: async () => { throw new Error('no call expected'); } });
+  assert.strictEqual(await none.joinLink(lan), lan);
+
+  fs.writeFileSync(path.join(folder, 'facts-server.json'), JSON.stringify({ url: 'https://example.test', code: 'secret' }));
+  const calls = [];
+  const working = createFactsClient({ folder, fetch: async (url, options) => { calls.push([url, options.headers]); return { status: 302 }; } });
+  assert.strictEqual(await working.joinLink(lan), 'https://example.test/go?to=192.168.1.5:8898#host=abc');
+  await working.joinLink(lan);
+  assert.strictEqual(calls.length, 1); // the check is remembered
+  assert.strictEqual(calls[0][1], undefined); // the code never goes along
+
+  const old = createFactsClient({ folder, fetch: async () => ({ status: 401 }) });
+  assert.strictEqual(await old.joinLink(lan), lan);
+  const down = createFactsClient({ folder, fetch: async () => { throw new Error('offline'); } });
+  assert.strictEqual(await down.joinLink(lan), lan);
+});

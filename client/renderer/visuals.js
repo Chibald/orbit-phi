@@ -8,7 +8,7 @@
   const FFT_SIZE = 1024;
   const SIMULATED_BIN_HZ = 48000 / FFT_SIZE;
   const FADE_SECONDS = 1;
-  const MIN_FRAME_MS = 15; // faster screens do not need more than 60 frames a second
+  const MIN_FRAME_MS = 15; // faster screens do not need more than 60 frames a second; 30 is chosen in the settings
   const MIN_FLASH_MS = 340; // never more than three brightness pulses a second
   const MIN_PUNCH_MS = 160; // the punch moves things, so it may follow a fast beat
   const MIN_SNARE_MS = 340; // the snare brightens, so it follows the same limit as a flash
@@ -112,6 +112,7 @@
   let view = { x0: 0, y0: 0, w: 1280, h: 720 }; // the part of the stage that is drawn: all of it, or the whole window
   let pixelScale = 1, quality = 1, slowFrames = 0, frameCount = 0, lastQualityChange = 0;
   let workMs = 0, intervalMs = 1000 / 60;
+  let performance_ = { resolution: 100, fps: '60', adapt: true }, minFrameMs = MIN_FRAME_MS;
 
   // source: 'auto' (Windows and macOS: system audio), 'mic' or 'fake'. Resolves to what is actually used.
   async function listen(source, given) {
@@ -361,7 +362,8 @@
   }
 
   function applySize() {
-    ringScale = Math.min(2, pixelScale);
+    const sharpness = performance_.resolution / 100;
+    ringScale = Math.min(2, pixelScale) * sharpness;
     const [width, height] = [Math.round(view.w * ringScale), Math.round(view.h * ringScale)];
     for (const canvas of [sceneCanvas, ringCanvas]) {
       if (canvas.width !== width || canvas.height !== height) {
@@ -370,7 +372,7 @@
       }
     }
     // No sharper than 720p: the picture is all soft light, and the clip needs the graphics chip too.
-    const scale = Math.min(1, pixelScale) * quality;
+    const scale = Math.min(1, pixelScale) * quality * sharpness;
     renderer.setView(view);
     renderer.resize(Math.round(view.w * scale), Math.round(view.h * scale));
   }
@@ -378,7 +380,8 @@
   // When frames keep arriving late, draw fewer pixels; try again after a few minutes.
   function watchSpeed(time, interval) {
     intervalMs += (Math.min(100, interval) - intervalMs) * 0.02;
-    if (interval > 21 && interval < 100) slowFrames++; // longer gaps mean the window was hidden
+    if (interval > minFrameMs * 1.4 && interval < 100) slowFrames++; // longer gaps mean the window was hidden
+    if (!performance_.adapt) { frameCount = slowFrames = 0; return; }
     if (++frameCount < 180) return;
     const isSlow = slowFrames > 45;
     frameCount = slowFrames = 0;
@@ -392,7 +395,7 @@
   function drawFrame(time) {
     requestAnimationFrame(drawFrame);
     const interval = time - lastTime;
-    if (interval < MIN_FRAME_MS) return;
+    if (interval < minFrameMs) return;
     const dt = Math.min(0.05, interval / 1000);
     if (lastTime) watchSpeed(time, interval);
     lastTime = time;
@@ -443,6 +446,10 @@
       ringOptions = settings.ring;
       sceneOptions = settings.scene;
       auto = settings.auto;
+      performance_ = settings.performance;
+      minFrameMs = performance_.fps === '30' ? 1000 / 30 - 2 : MIN_FRAME_MS;
+      if (!performance_.adapt) quality = 1;
+      applySize();
       window.milkdrop.configure({ ...settings.milkdrop, enabled: settings.milkdrop.enabled || auto.enabled });
     },
     resize(pixels) {
@@ -470,7 +477,7 @@
     // The values that drive the picture, for measuring how late the picture follows the sound.
     probe: () => ({ bass: frame.bass, punch: frame.punch, flash: frame.flash, snare: frame.snare, high: frame.high }),
     // For measuring on the party PC, from the developer console.
-    stats: () => ({ renderer: renderer.kind, kickCount, snareCount, workMs, intervalMs, quality, tempo: detector.state.tempo, power, confidence: detector.state.confidence, mix, beside })
+    stats: () => ({ renderer: renderer.kind, gpu: renderer.gpu || '', fps: Math.round(1000 / intervalMs), size: `${Math.round(view.w * Math.min(1, pixelScale) * quality * performance_.resolution / 100)} x ${Math.round(view.h * Math.min(1, pixelScale) * quality * performance_.resolution / 100)}`, kickCount, snareCount, workMs, intervalMs, quality, tempo: detector.state.tempo, power, confidence: detector.state.confidence, mix, beside })
   };
   applySize();
   requestAnimationFrame(drawFrame);

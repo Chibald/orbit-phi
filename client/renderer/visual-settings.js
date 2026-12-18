@@ -3,6 +3,7 @@
   // Numbers are percentages, except seconds and milliseconds. Flashes can only be turned down, for safety.
   const LIMITS = {
     screen: { margin: [0, 10] },
+    performance: { resolution: [40, 100] },
     sound: { delay: [0, 500] },
     auto: { seconds: [10, 120] },
     scene: { seconds: [10, 180] },
@@ -13,6 +14,8 @@
   const DEFAULTS = {
     // fill: the picture behind the screens runs to the edges of the window; margin: percent of each side that stays free for text, for TVs that cut off their edges.
     screen: { fill: true, margin: 0 },
+    // resolution: percent of the pixels the picture is drawn with; fps: the most pictures a second ('30' or '60'); adapt: draw less when pictures come late; showFps: a counter in the corner.
+    performance: { resolution: 100, fps: '60', adapt: true, showFps: false },
     sound: { delay: 0 }, // milliseconds the picture waits for the sound, for speakers that play later than the computer
     auto: { enabled: false, seconds: 30 },
     // The picture next to the tunnel: 'auto' (the tunnel and a scene in turn), 'tunnel' or the name of one scene.
@@ -24,6 +27,7 @@
   };
 
   const CHOICES = {
+    performance: { fps: ['30', '60'] },
     ring: { presence: ['sometimes', 'always'], style: ['bars', 'line', 'fill'], color: ['both', 'ember', 'ink'] },
     scene: { choice: ['auto', 'tunnel', 'equalizer', 'speaker', 'scope', 'lava', 'glitch', 'grid'] }
   };
@@ -45,7 +49,20 @@
     return result;
   }
 
-  const api = { normalizeVisualSettings, VISUAL_DEFAULTS: DEFAULTS, VISUAL_LIMITS: LIMITS };
+  // Choices for a computer with a strong, an average or a weak graphics chip; they only change what costs speed.
+  const PERFORMANCE_PRESETS = {
+    strong: { performance: { resolution: 100, fps: '60', adapt: true } },
+    average: { performance: { resolution: 75, fps: '60', adapt: true } },
+    weak: { performance: { resolution: 50, fps: '30', adapt: true }, milkdrop: { enabled: false } }
+  };
+
+  function applyPreset(settings, name) {
+    const preset = PERFORMANCE_PRESETS[name];
+    if (!preset) return settings;
+    return normalizeVisualSettings(Object.fromEntries(Object.entries(settings).map(([group, values]) => [group, { ...values, ...preset[group] }])));
+  }
+
+  const api = { applyPreset, PERFORMANCE_PRESETS, normalizeVisualSettings, VISUAL_DEFAULTS: DEFAULTS, VISUAL_LIMITS: LIMITS };
   if (typeof module !== 'undefined') module.exports = api;
   else window.visualSettings = api;
 })();

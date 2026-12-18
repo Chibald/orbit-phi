@@ -90,6 +90,11 @@ contextBridge.exposeInMainWorld('orbit', {
   onLine: listen('spotify-line:changed'),
   fullscreen: call('fullscreen'),
   quit: call('app:quit'),
+  games: call('games:get'),
+  setGameUrl: call('games:set'),
+  addGame: call('games:add'),
+  removeGame: call('games:remove'),
+  openGame: call('games:open'),
   isFullscreen: call('fullscreen:state'),
   onFullscreen: listen('window:fullscreen'),
   platform: process.platform

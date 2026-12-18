@@ -371,6 +371,11 @@ void scene(vec2 q, vec2 p, float radius, float angle) {
 
     return {
       kind: 'webgl',
+      // The name of the graphics chip, when the browser tells it.
+      get gpu() {
+        const info = gl.getExtension('WEBGL_debug_renderer_info');
+        return info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : '';
+      },
       setView(next) { view = next; },
       resize(width, height) {
         canvas.width = width;

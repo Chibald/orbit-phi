@@ -2,6 +2,7 @@
 import { artistKey, LANGUAGES, normalizeName, trackKey, validBio, validFacts } from './facts.js';
 import { writeFacts } from './generate.js';
 import { findArtist, findTrack } from './sources.js';
+import { goResponse } from './redirect.js';
 
 const DAILY_LIMIT = 200; // subjects written per day, so a leaked code cannot empty the credit
 const MAX_BODY = 200000;
@@ -98,6 +99,8 @@ export default {
   async fetch(request, env) {
     try {
       const url = new URL(request.url);
+      // The only open address: it needs no code, because a guest's phone has none, and it only leads to the local network.
+      if (request.method === 'GET' && url.pathname === '/go') return goResponse(url);
       const given = (request.headers.get('authorization') || '').replace(/^Bearer /, '');
       const isAdmin = await isCode(given, env.ADMIN_CODE);
       if (!isAdmin && !await isCode(given, env.ORBIT_CODE)) return json({ error: 'not allowed' }, 401);

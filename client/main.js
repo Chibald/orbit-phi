@@ -12,6 +12,9 @@ const { mostPlayed } = require('./lib/most-played');
 const { createSpotifyLine } = require('./lib/spotify-line');
 const { createEvening } = require('./lib/evening');
 const { createUpdater } = require('./lib/updater');
+const { createGames } = require('./lib/games');
+const { createStaticServer } = require('./lib/static-server');
+const { createGameWindow } = require('./lib/game-window');
 const { createFactsClient } = require('./lib/facts-client');
 const { createLyrics } = require('./lib/lyrics');
 const createProfiles = require('./lib/profiles');
@@ -25,7 +28,6 @@ const { createStillCheck } = require('./lib/still-check');
 const { buildWifiString } = require('./lib/wifi-qr');
 
 const RENDERER_DIR = path.join(__dirname, 'renderer');
-const CONTENT_TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css' };
 // Files from packages that the page may load, by the name it asks for.
 const PACKAGE_FILES = {
   'butterchurn.min.js': require.resolve('butterchurn/lib/butterchurn.min.js'),
@@ -42,14 +44,7 @@ const QR_STYLE = { margin: 2, width: 754, color: { dark: '#151515', light: '#eee
 // The YouTube player only works on a page with a real web address, not file://.
 // It must be "localhost": on 127.0.0.1 YouTube refuses to embed most official videos (error 150).
 function startServer() {
-  const server = http.createServer((req, res) => {
-    const name = req.url === '/' ? 'index.html' : path.basename(req.url.split('?')[0]);
-    fs.readFile(PACKAGE_FILES[name] || path.join(RENDERER_DIR, name), (error, data) => {
-      if (error) { res.writeHead(404); return res.end(); }
-      res.writeHead(200, { 'Content-Type': CONTENT_TYPES[path.extname(name)] || 'application/octet-stream' });
-      res.end(data);
-    });
-  });
+  const server = createStaticServer({ rendererDir: RENDERER_DIR, packageFiles: PACKAGE_FILES });
   return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(`http://localhost:${server.address().port}`)));
 }
 
@@ -258,8 +253,9 @@ app.whenReady().then(async () => {
     party ||= startParty(appStore, account);
     try {
       const { url, hostUrl } = await party;
-      // The host link is secret: it only leaves the main process as a QR picture.
-      return { qr: await QRCode.toDataURL(kind === 'host' ? hostUrl : url, QR_STYLE), url: kind === 'host' ? '' : url };
+      // The host link is secret: it only leaves the main process as a QR picture. The code in it stays behind "#", so the shared server never sees it.
+      const scanned = await facts.joinLink(kind === 'host' ? hostUrl : url);
+      return { qr: await QRCode.toDataURL(scanned, QR_STYLE), url: kind === 'host' ? '' : url };
     } catch (error) {
       console.error('phone server failed:', error.message);
       party = null;
@@ -310,6 +306,18 @@ app.whenReady().then(async () => {
   registerHandler('party:take', () => withParty((server) => (server.queue.list()[0]?.uri ? null : server.queue.takeNext()), null));
   registerHandler('party:now', (info) => withParty((server) => server.setNowPlaying(info)));
   registerHandler('app:quit', () => app.quit());
+  const games = createGames(app.getPath('userData'));
+  const gameWindow = createGameWindow({ BrowserWindow, session, getMainWindow: () => mainWindow });
+  registerHandler('games:get', () => games.list());
+  registerHandler('games:set', (id, url) => games.setUrl(id, url));
+  registerHandler('games:add', (name, url) => games.add(name, url));
+  registerHandler('games:remove', (id) => games.remove(id));
+  registerHandler('games:open', (id) => {
+    const game = games.list().find((one) => one.id === id);
+    if (!game?.url) return 'none';
+    gameWindow.open(game.url, game.name);
+    return 'ok';
+  });
   registerHandler('fullscreen', (on) => mainWindow.setFullScreen(on === undefined ? !mainWindow.isFullScreen() : on));
   registerHandler('app:version', () => app.getVersion());
   registerHandler('fullscreen:state', () => mainWindow.isFullScreen());
